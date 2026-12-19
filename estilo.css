@@ -118,3 +118,7 @@ label{display:block;font-weight:700;margin:16px 0 6px}
 table.mat{display:inline-table;vertical-align:middle;border-collapse:separate;border-spacing:.5em .08em;margin:.15em .25em;padding:0 .1em;border-left:2px solid currentColor;border-right:2px solid currentColor;border-radius:9px;line-height:1.2;font-size:.95em;text-align:center}
 table.mat td{padding:0;white-space:nowrap}
 table.mat.det{border-radius:0}
+
+/* Vetor com seta em cima (aulas 55–56): <span class="vet">u</span>. A seta combinante Unicode (u⃗) não existe nas fontes do app. */
+.vet{position:relative;display:inline-block;line-height:1;padding-top:.28em}
+.vet::before{content:"\2192";position:absolute;left:50%;top:-.18em;transform:translateX(-50%) scaleX(1.1);font-size:.72em;font-weight:700;line-height:1}
