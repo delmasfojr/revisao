@@ -113,3 +113,8 @@ label{display:block;font-weight:700;margin:16px 0 6px}
 .botoes{display:grid;gap:10px;margin-top:18px}
 
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--navy);color:#fff;padding:12px 18px;border-radius:14px;font-weight:700;z-index:50;max-width:90vw}
+
+/* Matrizes e determinantes no texto (aulas 42–44): <table class="mat"> = entre parênteses; <table class="mat det"> = entre barras */
+table.mat{display:inline-table;vertical-align:middle;border-collapse:separate;border-spacing:.5em .08em;margin:.15em .25em;padding:0 .1em;border-left:2px solid currentColor;border-right:2px solid currentColor;border-radius:9px;line-height:1.2;font-size:.95em;text-align:center}
+table.mat td{padding:0;white-space:nowrap}
+table.mat.det{border-radius:0}
