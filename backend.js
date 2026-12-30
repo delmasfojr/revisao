@@ -231,15 +231,19 @@ const Backend = (() => {
     if (error) throw error;
     return data;
   }
-  async function liberar(emails) {
+  // expira: data em ISO ou null (sem prazo). Quem já estava na lista fica com o prazo novo (renovação).
+  async function liberar(emails, expira = null) {
     emails = [...new Set(emails.map(e => e.trim().toLowerCase()).filter(e => /^\S+@\S+\.\S+$/.test(e)))];
     if (!emails.length) return 0;
     if (!online) {
       const l = ler('rev_liberados', []);
-      for (const e of emails) if (!l.some(x => x.email === e)) l.unshift({ email: e, criado_em: new Date().toISOString() });
+      for (const e of emails) {
+        const x = l.find(x => x.email === e);
+        if (x) x.expira_em = expira; else l.unshift({ email: e, criado_em: new Date().toISOString(), expira_em: expira });
+      }
       gravar('rev_liberados', l); return emails.length;
     }
-    const { error } = await sb.from('liberados').upsert(emails.map(email => ({ email })), { onConflict: 'email', ignoreDuplicates: true });
+    const { error } = await sb.from('liberados').upsert(emails.map(email => ({ email, expira_em: expira })), { onConflict: 'email' });
     if (error) throw error;
     return emails.length;
   }

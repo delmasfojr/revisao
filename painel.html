@@ -27,8 +27,24 @@
   .aluno{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--cinza);font-size:14px;word-break:break-all}
   .aluno span{flex:1}
   .aluno button{background:none;color:var(--verm);padding:6px 8px;font-size:14px}
+  .aluno small{display:block;color:#556}
+  .aluno .pz.perto{color:#A64B00;font-weight:700}
+  .aluno .pz.vencido{color:var(--verm);font-weight:700}
+  .aluno button.mudar{color:var(--navy);text-decoration:underline}
+  @media(max-width:599px){.aluno{flex-wrap:wrap;gap:0 8px}.aluno span{flex:1 0 100%}.aluno button{padding:8px 12px 8px 0}}
+  .prazo{display:flex;gap:8px;flex-wrap:wrap}
+  .prazo .sel{flex:1;min-width:180px;width:auto}
+  .prazo input{flex:1;min-width:150px;width:auto}
+  .prazo [hidden]{display:none}
+  .novo-prazo{background:var(--azul);border-radius:14px;padding:12px;margin:4px 0 10px}
+  .novo-prazo label{margin-top:0}
+  .novo-prazo .principal{margin-top:10px}
+  .filtro-al{color:var(--navy);border:2px solid transparent}
+  .filtro-al.on{border-color:var(--navy)}
+  #busca-al{margin-top:10px}
   .vazio{color:#556;font-size:14px}
   .filtro{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #alunos .filtro{margin-bottom:8px}
   .filtro .sel{width:auto}
 </style>
 </head>
@@ -42,7 +58,7 @@
 <script>
   if (window.CONFIG && CONFIG.supabaseUrl) document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>');
 </script>
-<script src="backend.js?v=20261229a"></script>
-<script src="painel.js?v=20261230a"></script>
+<script src="backend.js?v=20261230c"></script>
+<script src="painel.js?v=20261230c"></script>
 </body>
 </html>

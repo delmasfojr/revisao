@@ -211,7 +211,7 @@ function telaBloqueado() {
   tela(`<div class="login">
     <img src="mascote/confuso.webp" alt="">
     <h1>Acesso <span>não liberado</span></h1>
-    <p>O e-mail <b>${esc(USER?.email)}</b> ainda não tem acesso à revisão.</p>
+    <p>O e-mail <b>${esc(USER?.email)}</b> não está com o acesso liberado. Pode ser que a compra ainda não tenha sido liberada ou que o seu prazo tenha terminado.</p>
     <p>Se você já comprou, confira se entrou com o mesmo e-mail da compra. A liberação pode levar alguns minutos.</p>
     ${link ? `<a class="principal" style="display:block;text-align:center;text-decoration:none;padding:14px;border-radius:14px;margin-top:14px" href="${esc(link)}">Quero ter acesso</a>` : ''}
     <button class="sec" style="margin-top:12px" onclick="location.reload()">Já comprei, tentar de novo</button>

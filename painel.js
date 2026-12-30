@@ -30,7 +30,10 @@ async function iniciar() {
     <div class="sec-p" style="margin-top:0"><h2>Liberar <span>alunos</span></h2>
       <p class="vazio">Cole os e-mails de quem comprou (um por linha). No app, o aluno toca em <b>Primeiro acesso / esqueci a senha</b>, recebe um código nesse e-mail e cria a senha dele.</p>
       <textarea id="novos" aria-label="E-mails para liberar" placeholder="aluno1@email.com&#10;aluno2@email.com"></textarea>
+      <label for="prazo">Por quanto tempo?</label>
+      ${campoPrazo('prazo', ultimoPrazo())}
       <button class="principal" id="liberar" style="margin-top:10px">Liberar acesso</button>
+      <p class="vazio">Se o e-mail já estiver na lista, ele fica com o prazo que você escolher aqui.</p>
       <div id="alunos" style="margin-top:12px"></div>
     </div>
     ${Backend.online ? '' : '<div class="aviso"><b>Modo teste:</b> os números abaixo são só das respostas feitas neste aparelho.</div>'}
@@ -42,6 +45,7 @@ async function iniciar() {
         : 'Para mandar aulas novas, use o painel no seu PC: na pasta <b>App de Revisão</b>, dê dois cliques em <b>Abrir painel no PC.bat</b>.'}</p>
       ${temArquivos ? '<button class="principal" id="enviar">Enviar aulas para o banco</button><p id="envst" class="vazio"></p>' : ''}</div>` : ''}`;
   document.getElementById('dias').onchange = carregar;
+  ligarPrazo('prazo');
   document.getElementById('liberar').onclick = liberar;
   const bt = document.getElementById('enviar');
   if (bt) bt.onclick = async () => {
@@ -159,26 +163,95 @@ async function carregar() {
   });
 }
 
+// ---------- prazo de acesso ----------
+// O banco (eh_liberado) já barra quem passou da data; aqui o professor escolhe e enxerga essa data.
+const PRAZOS = [['', 'Sem prazo (até eu tirar)'], ['30', '30 dias'], ['90', '3 meses (90 dias)'], ['180', '6 meses (180 dias)'], ['365', '1 ano'], ['data', 'Até uma data…']];
+const ultimoPrazo = () => { const p = Backend.ler('rev_prazo', ''); return PRAZOS.some(x => x[0] === p) && p !== 'data' ? p : ''; };
+const diaLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function campoPrazo(id, valor) {
+  return `<div class="prazo"><select id="${id}" class="sel">${PRAZOS.map(([v, t]) => `<option value="${v}" ${v === valor ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <input id="${id}-data" type="date" min="${diaLocal(new Date())}" aria-label="Último dia de acesso" hidden></div>`;
+}
+function ligarPrazo(id) {
+  const s = document.getElementById(id), d = document.getElementById(id + '-data');
+  s.onchange = () => { d.hidden = s.value !== 'data'; if (!d.hidden) d.focus(); };
+}
+// Vale até o fim do último dia, no horário de quem está liberando. null = sem prazo.
+function lerPrazo(id) {
+  const v = document.getElementById(id).value;
+  if (!v) return null;
+  let d;
+  if (v === 'data') {
+    const t = document.getElementById(id + '-data').value;
+    if (!/^\d{4}-\d\d-\d\d$/.test(t)) throw new Error('Escolha o último dia de acesso.');
+    if (t < diaLocal(new Date())) throw new Error('Essa data já passou.');
+    const [a, m, dia] = t.split('-').map(Number); d = new Date(a, m - 1, dia);
+  } else { d = new Date(); d.setDate(d.getDate() + +v); }
+  d.setHours(23, 59, 59, 0);
+  return d.toISOString();
+}
+const dataBr = iso => new Date(iso).toLocaleDateString('pt-BR');
+function situacao(a) {
+  if (!a.expira_em) return { tipo: 'livre', txt: 'Sem prazo' };
+  const falta = new Date(a.expira_em) - Date.now(), hoje0 = new Date(); hoje0.setHours(0, 0, 0, 0);
+  if (falta <= 0) return { tipo: 'vencido', txt: `Venceu em ${dataBr(a.expira_em)}` };
+  const fim = new Date(a.expira_em); fim.setHours(0, 0, 0, 0);
+  const n = Math.round((fim - hoje0) / 864e5);
+  return { tipo: n <= 7 ? 'perto' : 'livre', txt: n === 0 ? 'Vence hoje' : `Até ${dataBr(a.expira_em)} (${n === 1 ? 'falta 1 dia' : `faltam ${n} dias`})` };
+}
+let ALUNOS = [], VER = 'todos', BUSCA = '';
+
 async function listarAlunos() {
   const el = document.getElementById('alunos');
-  try {
-    const l = await Backend.listarLiberados();
-    el.innerHTML = `<p class="vazio">${l.length} aluno${l.length === 1 ? '' : 's'} com acesso.</p>` +
-      l.map(a => `<div class="aluno"><span>${esc(a.email)}</span><button data-tirar="${esc(a.email)}">tirar acesso</button></div>`).join('');
-    el.querySelectorAll('[data-tirar]').forEach(b => b.onclick = async () => {
-      if (!confirm(`Tirar o acesso de ${b.dataset.tirar}?`)) return;
-      await Backend.bloquear(b.dataset.tirar); listarAlunos();
-    });
-  } catch (e) { el.innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
+  try { ALUNOS = await Backend.listarLiberados(); }
+  catch (e) { el.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
+  const conta = t => ALUNOS.filter(a => situacao(a).tipo === t).length, venc = conta('vencido'), perto = conta('perto'), ativos = ALUNOS.length - venc;
+  if ((VER === 'vencido' && !venc) || (VER === 'perto' && !perto)) VER = 'todos';
+  const op = (v, t) => `<button class="mini filtro-al ${VER === v ? 'on' : ''}" data-ver="${v}" aria-pressed="${VER === v}">${t}</button>`;
+  el.innerHTML = `<p class="vazio">${ativos} aluno${ativos === 1 ? '' : 's'} com acesso${venc ? ` e ${venc} com o prazo vencido` : ''}.</p>
+    ${venc || perto ? `<div class="filtro">${op('todos', `Todos (${ALUNOS.length})`)}${perto ? op('perto', `Vencem em até 7 dias (${perto})`) : ''}${venc ? op('vencido', `Vencidos (${venc})`) : ''}</div>` : ''}
+    ${ALUNOS.length > 8 ? `<input id="busca-al" type="search" placeholder="Procurar e-mail" aria-label="Procurar e-mail" value="${esc(BUSCA)}">` : ''}
+    <div id="lista-al"></div>`;
+  el.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => { VER = b.dataset.ver; el.querySelectorAll('[data-ver]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); mostrarAlunos(); });
+  const q = document.getElementById('busca-al');
+  if (q) q.oninput = () => { BUSCA = q.value; mostrarAlunos(); }; else BUSCA = '';
+  mostrarAlunos();
+}
+function mostrarAlunos() {
+  const el = document.getElementById('lista-al'), t = BUSCA.trim().toLowerCase();
+  const l = ALUNOS.filter(a => (VER === 'todos' || situacao(a).tipo === VER) && (!t || a.email.includes(t)));
+  el.innerHTML = l.map(a => { const s = situacao(a); return `<div class="aluno"><span>${esc(a.email)}<small class="pz ${s.tipo}">${s.txt}</small></span>
+    <button class="mudar" data-mudar="${esc(a.email)}">${s.tipo === 'vencido' ? 'renovar' : 'mudar prazo'}</button><button data-tirar="${esc(a.email)}">tirar acesso</button></div>`; }).join('')
+    || (ALUNOS.length ? '<p class="vazio">Nenhum aluno aqui.</p>' : '');
+  el.querySelectorAll('[data-tirar]').forEach(b => b.onclick = async () => {
+    if (!confirm(`Tirar o acesso de ${b.dataset.tirar}?`)) return;
+    try { await Backend.bloquear(b.dataset.tirar); } catch (e) { alert('Erro: ' + e.message); }
+    listarAlunos();
+  });
+  el.querySelectorAll('[data-mudar]').forEach(b => b.onclick = () => {
+    const linha = b.closest('.aluno'), aberto = document.getElementById('novo-prazo'), mesma = aberto?.previousElementSibling === linha;
+    aberto?.remove();
+    if (mesma) return;
+    linha.insertAdjacentHTML('afterend', `<div id="novo-prazo" class="novo-prazo"><label for="pz1">Novo prazo, contando de hoje</label>${campoPrazo('pz1', '30')}
+      <button class="principal" id="pz-ok">Salvar prazo</button></div>`);
+    ligarPrazo('pz1');
+    document.getElementById('pz-ok').onclick = async e => {
+      e.target.disabled = true;
+      try { await Backend.liberar([b.dataset.mudar], lerPrazo('pz1')); await listarAlunos(); }
+      catch (x) { alert(x.message); e.target.disabled = false; }
+    };
+  });
 }
 
 async function liberar() {
-  const t = document.getElementById('novos');
+  const t = document.getElementById('novos'), b = document.getElementById('liberar');
+  b.disabled = true;
   try {
-    const n = await Backend.liberar(t.value.split(/[\s,;]+/));
-    t.value = ''; listarAlunos();
-    alert(n ? `${n} e-mail${n > 1 ? 's' : ''} liberado${n > 1 ? 's' : ''}.` : 'Nenhum e-mail válido.');
+    const expira = lerPrazo('prazo'), n = await Backend.liberar(t.value.split(/[\s,;]+/), expira);
+    if (n) { t.value = ''; Backend.gravar('rev_prazo', document.getElementById('prazo').value); listarAlunos(); }
+    alert(n ? `${n} e-mail${n > 1 ? 's' : ''} liberado${n > 1 ? 's' : ''} ${expira ? 'até ' + dataBr(expira) : 'sem prazo'}.` : 'Nenhum e-mail válido.');
   } catch (e) { alert('Erro: ' + e.message); }
+  b.disabled = false;
 }
 
 iniciar();
