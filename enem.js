@@ -198,6 +198,7 @@ topoTrilha = function () {
 };
 
 // ---- moldes (o jeito recorrente de a prova montar a questão de cada assunto) ----
+const nQuestoes = n => n === 1 ? '1 questão' : `${n} questões`;
 const passoTxt = p => typeof p === 'string' ? p : p.faca;
 const armTxt = a => typeof a === 'string' ? a : a.erro;
 // card no "Como resolver" de uma questão que tem molde
@@ -206,9 +207,9 @@ function cardDoMolde(it) {
   if (!m) return '';
   const lista = (xs, tag) => xs.length ? `<${tag}>${xs.map(x => `<li>${x}</li>`).join('')}</${tag}>` : '';
   return `<div class="molde-card">
-    <span class="molde-selo">${ic('alvo')} ESSE É UM MOLDE QUE CAI</span>
+    <span class="molde-selo">${ic('alvo')} ${m.reais ? 'ESSE É UM MOLDE QUE CAI' : 'MOLDE DA QUESTÃO'}</span>
     <h3>${esc(m.nome)}</h3>
-    ${m.reais ? `<p class="molde-freq">Apareceu em ${m.reais} questões das provas de 2010 a 2025.</p>` : ''}
+    ${m.reais ? `<p class="molde-freq">Apareceu em ${nQuestoes(m.reais)} das provas de 2010 a 2025.</p>` : ''}
     ${m.ideia ? `<p>${m.ideia}</p>` : ''}
     ${m.sinais?.length ? `<h4>Como reconhecer</h4>${lista(m.sinais.map(esc), 'ul')}` : ''}
     ${m.passos?.length ? `<h4>Roteiro</h4>${lista(m.passos.map(passoTxt), 'ol')}` : ''}
@@ -230,14 +231,14 @@ async function telaMoldes(mapa, c) {
   const ms = Object.entries(A?.moldes || {}).sort((a, b) => b[1].reais - a[1].reais);
   if (!ms.length) return toast(PREPARANDO_ENEM);
   marcar('moldes'); ROTAS.moldes = () => telaMoldes(mapa, c);
-  const max = Math.max(...ms.map(([, m]) => m.reais));
+  const max = Math.max(1, ...ms.map(([, m]) => m.reais)), algumReal = ms.some(([, m]) => m.reais);
   const exemplo = m => (A.quiz || []).find(q => q.id === m.exemplo);
   const bloco = ([id, m], n) => {
     const q = exemplo(m);
     return `<details class="mold" data-id="${esc(id)}"><summary>
       <span class="mold-n">${n + 1}</span>
       <span class="mold-cab"><b>${esc(m.nome)}</b><span class="mold-bar"><i style="width:${Math.round(100 * m.reais / max)}%"></i></span>
-      <small>${m.reais} questões nas provas de 2010 a 2025</small></span></summary>
+      <small>${m.reais ? `${nQuestoes(m.reais)} nas provas de 2010 a 2025` : 'Tipo clássico, para treinar com questões inéditas'}</small></span></summary>
       <div class="mold-corpo">
         <h4>A ideia</h4><p>${m.ideia}</p>
         ${m.quando ? `<p class="mold-quando">${ic('alvo')} ${m.quando}</p>` : ''}
@@ -255,7 +256,7 @@ async function telaMoldes(mapa, c) {
   tela(`<header><button id="voltar" aria-label="Voltar">←</button><div class="marca">Moldes <span>ENEM</span></div></header>
     <main class="enem moldes-tela">
       <div class="enem-chamada"><img src="mascote/explicando.webp" alt=""><div><p>Reconheceu o molde, meio caminho andado!</p>
-        <small>A prova cobra ${esc(c.titulo)} de poucos jeitos, que se repetem todo ano. Do que mais cai para o que menos cai:</small></div></div>
+        <small>${algumReal ? `A prova cobra ${esc(c.titulo)} de poucos jeitos, que se repetem. Do que mais cai para o que menos cai:` : `Quase tudo de ${esc(c.titulo)} se resolve com estes moldes:`}</small></div></div>
       <h2 class="enem-tit">${esc(c.titulo)}</h2>
       ${ms.map(bloco).join('')}
     </main>`);
