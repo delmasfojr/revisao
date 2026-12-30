@@ -102,6 +102,8 @@ async function depoisDeEntrar() {
 }
 
 function telaLogin() {
+  P = null;   // ninguém logado: o progresso de quem saiu não fica na memória para o próximo
+  history.replaceState({ t: 'login' }, '');
   tela(`<div class="login">
     <img src="mascote/capa.webp" alt="">
     <h1>Revisão <span>Delmão</span></h1>
@@ -359,7 +361,7 @@ function jogarQuiz(A) {
       <div class="cron"><i id="cron"></i></div>
       <span class="chip">${i + 1} de ${qs.length} · ${esc(q.topico)}</span>
       <div class="enun">${q.enunciado}</div>${figuraDe(q)}
-      <div class="alts">${ordem.map((o, n) => `<button class="alt" data-k="${o.k}"><span class="l">${'ABCD'[n]}</span><span>${o.t}</span></button>`).join('')}</div>
+      <div class="alts">${ordem.map((o, n) => `<button class="alt" data-k="${o.k}"><span class="l">${'ABCDE'[n]}</span><span>${o.t}</span></button>`).join('')}</div>
       <div id="depois"></div>
     </main>`);
     const t0 = performance.now(), barra = document.getElementById('cron');
@@ -514,7 +516,7 @@ function jogarQuestoes(lista, voltar) {
       <div class="topo"><div class="prog"><i style="width:${100 * i / lista.length}%"></i></div><span class="cont">${i + 1}/${lista.length}</span></div>
       <span class="chip">Aula ${aulaDoItem(q.id)} · ${esc(q.topico)}${antes ? (antes.ok ? ' · você já acertou' : ' · você errou da última vez') : ''}</span>
       <div class="enun">${q.enunciado}</div>${figuraDe(q)}
-      <div class="alts">${ordem.map((o, n) => `<button class="alt" data-k="${o.k}"><span class="l">${'ABCD'[n]}</span><span>${o.t}</span></button>`).join('')}</div>
+      <div class="alts">${ordem.map((o, n) => `<button class="alt" data-k="${o.k}"><span class="l">${'ABCDE'[n]}</span><span>${o.t}</span></button>`).join('')}</div>
       <div id="depois"></div>
       <button class="link" id="sair">Parar e ver resultado</button>
     </main>`);

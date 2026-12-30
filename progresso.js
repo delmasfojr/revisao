@@ -176,7 +176,8 @@ async function telaProgresso() {
     const antes = s.slice(0, -5), agora = s.slice(-5);
     return { aula: aulaN, topico, n: s.length, acc: taxa(rec), ganho: antes.length >= 3 && s.length >= 8 ? taxa(agora) - taxa(antes) : 0, antes: taxa(antes), agora: taxa(agora) };
   });
-  const fracos = tops.filter(t => t.n >= 4 && t.acc < .7 && !(t.n >= 8 && t.agora >= .8))   // quem já virou o jogo nas últimas 5 sai do alerta.sort((a, b) => a.acc - b.acc).slice(0, 5);
+  const fracos = tops.filter(t => t.n >= 4 && t.acc < .7 && !(t.n >= 8 && t.agora >= .8))   // quem já virou o jogo nas últimas 5 sai do alerta
+    .sort((a, b) => a.acc - b.acc).slice(0, 5);
   const fortes = tops.filter(t => t.n >= 5 && t.acc >= .85).sort((a, b) => b.acc - a.acc || b.n - a.n).slice(0, 5);
   const melhorou = tops.filter(t => t.ganho >= .2).sort((a, b) => b.ganho - a.ganho).slice(0, 5);
   const pct = x => `${Math.round(x * 100)}%`;

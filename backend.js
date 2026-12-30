@@ -5,20 +5,43 @@ const Backend = (() => {
   const online = !!(cfg.supabaseUrl && cfg.supabaseKey);
   let sb = null;
 
-  const ler = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
-  const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  // Online, o progresso e a fila de respostas ficam guardados POR ALUNO ("rev_prog:<id>"): assim, quem
+  // entra depois no mesmo aparelho não herda os dados do anterior. Sem ninguém logado, não lê nem grava.
+  let dono = null;
+  const DO_ALUNO = ['rev_prog', 'rev_fila'];
+  const chave = k => !online || !DO_ALUNO.includes(k) ? k : dono ? `${k}:${dono}` : null;
+  const ler = (k, d) => { try { const c = chave(k), v = c && JSON.parse(localStorage.getItem(c)); return v ?? d; } catch { return d; } };
+  const gravar = (k, v) => { try { const c = chave(k); if (c) localStorage.setItem(c, JSON.stringify(v)); } catch {} };
+
+  // Dados guardados antes dessa separação: vão para quem já estava logado neste aparelho. Sem ninguém
+  // logado não dá para saber de quem são: ficam à parte (":sem-dono") e não entram na conta de ninguém.
+  async function separarDadosAntigos() {
+    if (!DO_ALUNO.some(k => localStorage.getItem(k) !== null)) return;
+    let id = null;
+    try { id = (await sb.auth.getSession()).data.session?.user?.id; } catch {}
+    // sem internet a sessão vencida não volta, mas o aluno continua anotado no aparelho
+    if (!id) try { id = JSON.parse(localStorage.getItem(`sb-${new URL(cfg.supabaseUrl).hostname.split('.')[0]}-auth-token`))?.user?.id; } catch {}
+    for (const k of DO_ALUNO) {
+      const v = localStorage.getItem(k); if (v === null) continue;
+      const nova = `${k}:${id || 'sem-dono'}`;
+      if (localStorage.getItem(nova) === null) localStorage.setItem(nova, v);
+      localStorage.removeItem(k);
+    }
+  }
 
   async function iniciar() {
     if (!online) return;
     sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {
       auth: { persistSession: true, autoRefreshToken: true }
     });
+    try { await separarDadosAntigos(); } catch {}
   }
 
   async function usuario() {
     if (!online) return ler('rev_teste_user', null);
     const { data } = await sb.auth.getSession();
     const u = data.session?.user;
+    dono = u?.id || null;
     return u ? { id: u.id, email: u.email, temSenha: !!u.user_metadata?.tem_senha } : null;
   }
 
@@ -58,7 +81,12 @@ const Backend = (() => {
   }
 
   async function sair() {
-    if (online) await sb.auth.signOut();
+    if (online) {
+      // manda o que ainda não subiu (no máximo 3 s de espera); se não der, fica guardado para este aluno
+      await Promise.race([Promise.all([enviarProgresso(), enviarFila()]), new Promise(r => setTimeout(r, 3000))]);
+      dono = null;
+      await sb.auth.signOut();
+    }
     try { localStorage.removeItem('rev_teste_user'); } catch {}
   }
 
@@ -126,7 +154,8 @@ const Backend = (() => {
   }
   let enviando = false;
   async function enviarFila() {
-    if (!online || enviando) return;
+    if (!online || enviando || !dono) return;
+    const de = dono;
     const fila = ler(FILA, []);
     if (!fila.length) return;
     enviando = true;
@@ -135,7 +164,7 @@ const Backend = (() => {
       const { error } = await sb.from('respostas').insert(lote.map(r => ({
         item: r.item, tipo: r.tipo, aula: r.aula, topico: r.topico, acertou: r.acertou, ms: r.ms, criado_em: r.criado_em
       })));
-      if (!error) { gravar(FILA, ler(FILA, []).slice(lote.length)); }
+      if (!error && dono === de) { gravar(FILA, ler(FILA, []).slice(lote.length)); }
     } catch {} finally { enviando = false; }
     if (ler(FILA, []).length && navigator.onLine) setTimeout(enviarFila, 3000);
   }
@@ -151,15 +180,20 @@ const Backend = (() => {
     } catch {}
     return local;
   }
-  let timer = null;
+  let timer = null, porEnviar = null;
+  async function enviarProgresso() {
+    clearTimeout(timer);
+    const p = porEnviar; porEnviar = null;
+    if (!p || !dono) return;
+    try { await sb.from('progresso').upsert({ dados: p, atualizado_em: p.atualizado_em }); } catch {}
+  }
   function salvarProgresso(p) {
     p.atualizado_em = new Date().toISOString();
     gravar('rev_prog', p);
     if (!online) return;
     clearTimeout(timer);
-    timer = setTimeout(async () => {
-      try { await sb.from('progresso').upsert({ dados: p, atualizado_em: p.atualizado_em }); } catch {}
-    }, 1500);
+    porEnviar = p;
+    timer = setTimeout(enviarProgresso, 1500);
   }
 
   // ---------- painel do professor ----------
