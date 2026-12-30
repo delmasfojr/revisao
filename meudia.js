@@ -14,27 +14,15 @@ const LETRA_DIA = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 const LIMITES = [[30, '30 min'], [60, '1 h'], [120, '2 h'], [180, '3 h'], [null, 'Todo o tempo livre']];
 const fmtDur = m => m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}` : `${m} min`;
 
-// ---------- barra de baixo: "Meu dia" na frente ----------
-const barraAntesDoMeuDia = barraInferior;
-barraInferior = function (ativo) {
-  return barraAntesDoMeuDia(ativo).replace('<nav class="nav-inf">',
-    `<nav class="nav-inf sete"><button data-nav="dia" class="${ativo === 'dia' ? 'on' : ''}"><span>${ic('relogio')}</span>Meu dia</button>`);
-};
-const ligarBarraAntesDoMeuDia = ligarBarra;
-ligarBarra = function () {
-  ligarBarraAntesDoMeuDia();
-  raiz.querySelector('[data-nav="dia"]')?.addEventListener('click', () => telaMeuDia());
-};
-
 // ---------- agenda (primeiro uso e edição) ----------
 function telaAgenda(primeiro) {
-  history.replaceState({ t: 'meudia' }, '');
+  marcar('agenda');
   const r = JSON.parse(JSON.stringify(P.agenda || { acorda: '06:30', dorme: '23:00', maxMin: 120, fixos: [] }));
   const novo = { nome: '', dias: [1, 2, 3, 4, 5], ini: '08:00', fim: '12:00' };
   let ja = false;
   const desenhar = () => {
     const y = window.scrollY;
-    tela(`${topoTrilha()}<main class="md">
+    tela(`${cabecalho(true)}<main class="md">
       <h1 style="margin-top:16px">${primeiro ? 'Monte o seu <span>dia</span>' : 'Sua <span>agenda</span>'}</h1>
       <p class="md-intro">Diga seus compromissos uma vez. Todo dia eu monto o estudo nas horas que sobram.</p>
       <div class="md-card"><b>Seu horário</b>
@@ -137,7 +125,7 @@ let carimbar = -1;   // bloco que acabou de ser marcado (anima o carimbo)
 let diaDesenhado = null;   // dia da última vez que o Meu dia foi desenhado
 async function telaMeuDia() {
   history.replaceState({ t: 'meudia' }, '');
-  if (!P.agenda) return telaAgenda(true);
+  if (!P.agenda) return telaHojeSimples();   // a agenda é opcional: ninguém precisa preencher nada para começar
   let p;
   try { await carregarAulas(); p = await planoDeHoje(); }
   catch (e) { console.error(e); toast('Não consegui montar o seu dia agora. Tente de novo.'); return telaInicio(); }
@@ -213,15 +201,46 @@ async function irParaBloco(p, b) {
     const est = estadoEnem(), c = M_.ordemPlano(mapa, est).find(c => ilhaAberta(mapa, est, c.id));
     return c ? treinarCasa(mapa, c) : telaPlanoEnem();
   }
-  for (const a of listaAulas()) {   // trilha: a próxima etapa aberta
-    const A = AULAS[a.aula], nos = nosDa(A), idx = feitosNa(a.aula);
-    if (idx >= nos.length) continue;
-    const no = nos[idx];
-    if (no.tipo === 'bau') return abrirBau(a.aula, idx);
-    const ex = no.tipo === 'licao' ? exerciciosDaLicao(A, no.grupo) : exerciciosDoDesafio(A);
-    return jogarLicao(ex, { titulo: `Aula ${a.aula} · ${no.nome}`, aoTerminar: () => concluirNo(a.aula, idx), bonus: no.tipo === 'desafio' ? 20 : 10, sair: telaMeuDia });
+  fazerProximaEtapa();
+}
+
+// trilha: a próxima etapa aberta
+function proximaEtapa() {
+  for (const a of listaAulas()) {
+    const nos = nosDa(AULAS[a.aula]), idx = feitosNa(a.aula);
+    if (idx < nos.length) return { a, idx, no: nos[idx], total: nos.length };
   }
-  toast('Você já concluiu a trilha toda!');
+  return null;
+}
+function fazerProximaEtapa() {
+  const e = proximaEtapa();
+  if (!e) return toast('Você já concluiu a trilha toda!');
+  const { a, idx, no } = e, A = AULAS[a.aula];
+  if (no.tipo === 'bau') return abrirBau(a.aula, idx);
+  jogarLicao(no.tipo === 'licao' ? exerciciosDaLicao(A, no.grupo) : exerciciosDoDesafio(A),
+    { titulo: `Aula ${a.aula} · ${no.nome}`, aoTerminar: () => concluirNo(a.aula, idx), bonus: no.tipo === 'desafio' ? 20 : 10 });
+}
+
+// ---------- Hoje sem agenda: o que fazer agora, sem formulário ----------
+async function telaHojeSimples() {
+  try { await carregarAulas(); } catch (e) { console.error(e); return toast('Não consegui carregar as aulas. Tente de novo.'); }
+  migrarCaderno();
+  const e = proximaEtapa(), dev = cardsPendentes().length, err = contarCaderno();
+  tela(`${topoTrilha()}<main class="md">
+    <h1 style="margin-top:16px">${P.nome ? `Oi, <span>${esc(P.nome)}</span>!` : 'Bora <span>estudar?</span>'}</h1>
+    ${e ? `<button class="revdia-cards" id="hj-segue"><img src="mascote/estudando.webp" alt=""><span><b>${Object.keys(P.trilha || {}).length ? 'Continuar' : 'Começar'}</b>
+      <small>Aula ${esc(e.a.aula)} · ${esc(e.a.titulo)}<br>Etapa ${e.idx + 1} de ${e.total}</small></span></button>` : ''}
+    ${dev || err ? `<h2 class="pg-h">Para <span>revisar</span></h2><div class="pf-lista">
+      ${dev ? itemLista('hj-rev', 'cards', 'Revisão do dia', `${dev} card${dev > 1 ? 's' : ''} esperando por você`) : ''}
+      ${err ? itemLista('hj-err', 'caderno', 'Caderno de erros', `${err} pergunta${err > 1 ? 's' : ''} para refazer`) : ''}</div>` : ''}
+    <h2 class="pg-h">Plano <span>do dia</span></h2>
+    <div class="md-card"><span>Diga seus horários uma vez e, todo dia, eu monto o que estudar no tempo que sobra.</span>
+      <button class="btn3d branco" id="hj-agenda">MONTAR MEU DIA</button></div>
+  </main>${barraInferior('dia')}`);
+  ligarBarra();
+  const liga = (id, f) => { const b = document.getElementById(id); if (b) b.onclick = f; };
+  liga('hj-segue', fazerProximaEtapa); liga('hj-rev', jogarRevisaoDoDia); liga('hj-err', telaCaderno);
+  liga('hj-agenda', () => telaAgenda(true));
 }
 
 // ---------- marcar sozinho: cada resposta / lição concluída soma no bloco de hoje ----------

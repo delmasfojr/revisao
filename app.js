@@ -20,14 +20,14 @@ function cabecalho(voltar) {
   return `<header>
     ${voltar ? '<button data-acao="inicio" aria-label="Voltar">←</button>' : ''}
     <div class="marca">Revisão <span>Delmão</span></div>
-    ${ACESSO === 'professor' ? `<button data-acao="painel" aria-label="Painel do professor" title="Painel do professor">${ic('grafico')}</button>` : ''}
-    <button data-acao="sair" style="font-size:14px">Sair</button>
+    ${!voltar && ACESSO === 'professor' ? `<button data-acao="painel" aria-label="Painel do professor" title="Painel do professor">${ic('grafico')}</button>` : ''}
+    ${voltar ? '' : '<button data-acao="sair" style="font-size:14px">Sair</button>'}
   </header>`;
 }
 raiz.addEventListener('click', e => {
   const b = e.target.closest('[data-acao]'); if (!b) return;
   const a = b.dataset.acao;
-  if (a === 'inicio') telaInicio();
+  if (a === 'inicio') voltar();
   else if (a === 'painel') location.href = 'painel.html';
   else if (a === 'sair') { if (confirm('Sair da sua conta neste aparelho?')) Backend.sair().then(() => telaLogin()); }
 });
@@ -259,7 +259,7 @@ async function telaInicio() {
 }
 
 async function telaAula(num) {
-  history.pushState({ t: 'aula' }, '');
+  marcar('aula', { num });
   const A = await aula(num);
   const pend = A.cards.filter(c => pendente(c.id)).length;
   const novos = A.cards.filter(c => !P.itens[c.id]).length;
@@ -288,12 +288,11 @@ async function telaAula(num) {
   document.getElementById('m-quiz').onclick = () => jogarQuiz(A);
   document.getElementById('m-vf').onclick = () => jogarVF(A);
 }
-window.addEventListener('popstate', () => { if (P) telaInicio(); });
 
 // ---------------- flashcards ----------------
 function jogarFlash(deck, rotulo, num) {
   if (!deck.length) return toast('Nenhum card aqui.');
-  history.pushState({ t: 'jogo' }, '');
+  marcar('jogo');
   const fila = [...deck], total = deck.length, jaErrou = new Set();
   let feitos = 0, acertos = 0, t0 = 0;
   function mostrar() {
@@ -338,17 +337,17 @@ function jogarFlash(deck, rotulo, num) {
       <p>de primeira. Os que você errou voltam na Revisão do dia.</p>
       <div class="botoes">
         ${num ? `<button class="principal" id="denovo">Treinar de novo</button>` : ''}
-        <button class="sec" data-acao="inicio">Voltar ao início</button>
+        <button class="sec" data-acao="inicio">Voltar</button>
       </div>
     </main>`);
-    if (num) document.getElementById('denovo').onclick = () => telaAula(num);
+    if (num) document.getElementById('denovo').onclick = () => jogarFlash(deck, rotulo, num);
   }
   mostrar();
 }
 
 // ---------------- quiz relâmpago ----------------
 function jogarQuiz(A) {
-  history.pushState({ t: 'jogo' }, '');
+  marcar('jogo');
   const qs = embaralhar(A.quiz).slice(0, 10), TEMPO = 20000;
   let i = 0, pontos = 0, acertos = 0;
   const erradas = [];
@@ -406,7 +405,7 @@ function jogarQuiz(A) {
 
 // ---------------- verdade ou mentira ----------------
 function jogarVF(A) {
-  history.pushState({ t: 'jogo' }, '');
+  marcar('jogo');
   const TEMPO = 60000;
   let baralho = embaralhar(A.vf), pos = 0, pontos = 0, combo = 0, acertos = 0, total = 0;
   const erradas = [];
@@ -471,7 +470,7 @@ function resumoQ(lista) {
 }
 
 function telaFiltroQuestoes(aulas) {
-  history.pushState({ t: 'aula' }, '');
+  marcar('questoes', { aulas });
   const uma = aulas.length === 1;
   const todas = aulas.flatMap(n => questoesDa(AULAS[n]));
   const topicos = [...new Set(todas.map(q => q.topico))];
@@ -499,11 +498,11 @@ function telaFiltroQuestoes(aulas) {
   if (fa) fa.onchange = () => { montarTopicos(); contar(); };
   ft.onchange = fs.onchange = contar;
   montarTopicos(); contar();
-  document.getElementById('ir').onclick = () => jogarQuestoes(embaralhar(filtrar()), () => telaFiltroQuestoes(aulas));
+  document.getElementById('ir').onclick = () => jogarQuestoes(embaralhar(filtrar()), voltar);
 }
 
 function jogarQuestoes(lista, voltar) {
-  history.pushState({ t: 'jogo' }, '');
+  marcar('jogo');
   P.q ||= {};
   let i = 0, acertos = 0;
   const erradas = [];
@@ -549,7 +548,7 @@ function jogarQuestoes(lista, voltar) {
       ${erradas.length ? `<div class="revisar"><h2>Revise <span>estas</span></h2>${erradas.map(q => `<div><b>${q.enunciado}</b>Resposta: ${q.alternativas[q.correta]}. ${q.resolucao || q.explicacao}</div>`).join('')}</div>` : ''}
       <div class="botoes">
         <button class="principal" id="volta">Escolher mais questões</button>
-        <button class="sec" data-acao="inicio">Voltar ao início</button>
+        <button class="sec" data-acao="inicio">Voltar</button>
       </div>
     </main>`);
     document.getElementById('volta').onclick = voltar;
@@ -571,7 +570,7 @@ function telaFim(pontos, sub, recorde, erradas, denovo, num) {
     </div>
   </main>`);
   document.getElementById('denovo').onclick = denovo;
-  document.getElementById('volta').onclick = () => telaAula(num);
+  document.getElementById('volta').onclick = voltar;
 }
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

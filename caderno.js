@@ -56,7 +56,7 @@ function contarCaderno() { return P ? errosDoCaderno().length : 0; }
 
 // ---------- a tela ----------
 async function telaCaderno() {
-  history.replaceState({ t: 'inicio' }, '');
+  marcar('erros');
   await Promise.all(listaAulas().map(a => aula(a.aula)));
   migrarCaderno();
   const erros = errosDoCaderno();
@@ -65,7 +65,7 @@ async function telaCaderno() {
   const limpos = P.limpos || 0;
   const rotulo = { quiz: 'QUIZ', vf: 'V OU F', questao: 'PROVA' };
 
-  tela(`${topoTrilha()}<main class="trilha caderno">
+  tela(`${cabecalho(true)}<main class="trilha caderno">
     <h1 style="margin-top:16px">Caderno <span>de erros</span></h1>
     <p class="cards-intro">Tudo o que você errou fica aqui. Acerte <b>${ACERTOS_PARA_SAIR} vezes seguidas</b> e a pergunta sai do caderno.</p>
     <button class="revdia-cards ${erros.length ? '' : 'vazia'}" id="refazer">
@@ -91,12 +91,12 @@ async function telaCaderno() {
         </button>`;
       }).join('')}</div>`;
     }).join('')}
-  </main>${barraInferior('erros')}`);
+  </main>${barraInferior('praticar')}`);
   ligarBarra();
 
   // mais erradas primeiro, depois as mais antigas; no máximo 12 por rodada
   const rodada = xs => xs.sort((p, q) => q.r.e - p.r.e || p.r.d - q.r.d).slice(0, POR_LICAO).map(x => x.ex);
-  const jogar = (xs, titulo) => jogarLicao(embaralhar(rodada(xs)), { titulo, bonus: 10, vidas: Infinity, sair: telaCaderno });
+  const jogar = (xs, titulo) => jogarLicao(embaralhar(rodada(xs)), { titulo, bonus: 10, vidas: Infinity });
   document.getElementById('refazer').onclick = () => erros.length ? jogar(erros, 'Caderno de erros') : telaInicio();
   raiz.querySelectorAll('[data-refazer]').forEach(b => b.onclick = () => jogar(porAula[b.dataset.refazer], 'Caderno · Aula ' + b.dataset.refazer));
   raiz.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => {

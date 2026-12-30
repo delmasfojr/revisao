@@ -4,7 +4,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const semHtml = s => String(s ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
 const TIPO = { card: 'Flashcard', quiz: 'Quiz', vf: 'Verdade ou mentira', questao: 'Questão' };
 const MINIMO = Backend.online ? 5 : 1;   // abaixo disso a porcentagem ainda não diz nada
-let ITENS = {}, AULAS = {};
+let ITENS = {}, AULAS = {}, INDICE = null;   // AULAS: só os títulos; as perguntas vêm quando precisa (carregarItens)
+const BAIXADAS = new Set();
 
 function textoItem(id) {
   const it = ITENS[id]; if (!it) return { t: id, r: '' };
@@ -16,30 +17,30 @@ function textoItem(id) {
 async function iniciar() {
   await Backend.iniciar();
   const u = await Backend.usuario();
-  // sem login neste endereço: entra pelo app e volta direto para cá
-  if (!u) { try { sessionStorage.setItem('rev_voltar_painel', '1'); } catch {} location.href = './'; return; }
+  if (!u) return telaEntrar();
   let acesso;
-  try { acesso = await Backend.acesso(); } catch { m.innerHTML = '<p>Sem conexão com o servidor.</p>'; return; }
-  if (acesso !== 'professor') { m.innerHTML = '<h1>Só para o <span>professor</span></h1><p>Esta conta não tem acesso ao painel.</p>'; return; }
-  await carregarConteudo();
+  try { acesso = await Backend.acesso(); } catch { m.innerHTML = '<h1>Sem <span>conexão</span></h1><p>Não consegui falar com o servidor.</p><button class="principal" onclick="location.reload()">Tentar de novo</button>'; return; }
+  if (acesso !== 'professor') { return telaEntrar(`Você está na conta <b>${esc(u.email)}</b>, que não é de professor. Entre com a sua conta de professor.`); }
+  m.innerHTML = '<p>Carregando…</p>';
+  try { await carregarConteudo(); }
+  catch (e) { m.innerHTML = `<h1>Não <span>carregou</span></h1><p class="erro">${esc(e.message)}</p><button class="principal" onclick="location.reload()">Tentar de novo</button>`; return; }
   // os arquivos de dados/ só existem no PC do professor (não são publicados)
   const temArquivos = Backend.online && await fetch('dados/indice.json', { cache: 'reload' }).then(r => r.ok).catch(() => false);
   m.innerHTML = `
-    ${temArquivos ? `<div class="sec-p" style="margin-top:0"><h2>Conteúdo das <span>aulas</span></h2>
-      <p class="vazio">O banco tem ${Object.keys(AULAS).length} aula${Object.keys(AULAS).length === 1 ? '' : 's'}. Depois que o Claude preparar aulas novas, toque aqui para mandar tudo o que está neste PC para o app dos alunos.</p>
-      <button class="principal" id="enviar">Enviar aulas para o banco</button><p id="envst" class="vazio"></p></div>`
-    : Backend.online ? `<div class="sec-p" style="margin-top:0"><h2>Conteúdo das <span>aulas</span></h2>
-      <p class="vazio">O banco tem ${Object.keys(AULAS).length} aula${Object.keys(AULAS).length === 1 ? '' : 's'}. Para mandar aulas novas, use o painel no seu PC: na pasta <b>App de Revisão</b>, dê dois cliques em <b>Abrir painel no PC.bat</b>. O botão "Enviar aulas para o banco" só aparece lá, porque os arquivos das aulas ficam só no seu computador.</p></div>` : ''}
+    <div class="sec-p" style="margin-top:0"><h2>Liberar <span>alunos</span></h2>
+      <p class="vazio">Cole os e-mails de quem comprou (um por linha). No app, o aluno toca em <b>Primeiro acesso / esqueci a senha</b>, recebe um código nesse e-mail e cria a senha dele.</p>
+      <textarea id="novos" aria-label="E-mails para liberar" placeholder="aluno1@email.com&#10;aluno2@email.com"></textarea>
+      <button class="principal" id="liberar" style="margin-top:10px">Liberar acesso</button>
+      <div id="alunos" style="margin-top:12px"></div>
+    </div>
     ${Backend.online ? '' : '<div class="aviso"><b>Modo teste:</b> os números abaixo são só das respostas feitas neste aparelho.</div>'}
     <div class="filtro"><label for="dias" style="margin:0">Período</label>
       <select id="dias" class="sel"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="0">Tudo</option></select></div>
     <div id="dados"></div>
-    <div class="sec-p"><h2>Alunos com <span>acesso</span></h2>
-      <p class="vazio">Cole os e-mails de quem comprou (um por linha). O aluno entra com esse e-mail e recebe um código.</p>
-      <textarea id="novos" placeholder="aluno1@email.com&#10;aluno2@email.com"></textarea>
-      <button class="principal" id="liberar" style="margin-top:10px">Liberar acesso</button>
-      <div id="alunos" style="margin-top:12px"></div>
-    </div>`;
+    ${Backend.online ? `<div class="sec-p"><h2>Conteúdo das <span>aulas</span></h2>
+      <p class="vazio">O banco tem <span id="qtd">${quantas()}</span>. ${temArquivos ? 'Depois que o Claude preparar aulas novas, toque aqui para mandar tudo o que está neste PC para o app dos alunos.'
+        : 'Para mandar aulas novas, use o painel no seu PC: na pasta <b>App de Revisão</b>, dê dois cliques em <b>Abrir painel no PC.bat</b>.'}</p>
+      ${temArquivos ? '<button class="principal" id="enviar">Enviar aulas para o banco</button><p id="envst" class="vazio"></p>' : ''}</div>` : ''}`;
   document.getElementById('dias').onchange = carregar;
   document.getElementById('liberar').onclick = liberar;
   const bt = document.getElementById('enviar');
@@ -47,7 +48,8 @@ async function iniciar() {
     const st = document.getElementById('envst'); bt.disabled = true;
     try {
       const n = await Backend.enviarConteudo(t => st.textContent = t);
-      await carregarConteudo();
+      await carregarConteudo(); BAIXADAS.clear();
+      document.getElementById('qtd').textContent = quantas();
       st.textContent = `✓ ${n} aula${n === 1 ? '' : 's'} no banco. Os alunos já veem a versão nova.`;
     } catch (e) { st.textContent = 'Erro: ' + e.message; }
     bt.disabled = false;
@@ -55,14 +57,52 @@ async function iniciar() {
   carregar(); listarAlunos();
 }
 
+// Painel aberto sem login (ou com conta de aluno): entra aqui mesmo.
+function telaEntrar(aviso) {
+  m.innerHTML = `<h1>Entre como <span>professor</span></h1>
+    ${aviso ? `<div class="aviso">${aviso}</div>` : ''}
+    <form id="fe" class="sec-p">
+      <label for="pe" style="margin-top:0">E-mail de professor</label>
+      <input id="pe" type="email" autocomplete="username" required>
+      <label for="ps">Senha</label>
+      <input id="ps" type="password" autocomplete="current-password" required>
+      <button class="principal" style="margin-top:14px">Entrar</button>
+      <button type="button" class="link" id="pcod">Esqueci a senha (receber código)</button>
+      <div class="erro" id="perr"></div>
+    </form>`;
+  document.getElementById('pcod').onclick = async () => {
+    try { sessionStorage.setItem('rev_voltar_painel', '1'); } catch {}   // depois de entrar pelo app, volta para cá
+    if (aviso) await Backend.sair();
+    location.href = './';
+  };
+  document.getElementById('fe').onsubmit = async e => {
+    e.preventDefault();
+    const b = e.target.querySelector('.principal'), err = document.getElementById('perr');
+    b.disabled = true; b.textContent = 'Entrando…'; err.textContent = '';
+    const r = await Backend.entrarComSenha(document.getElementById('pe').value.trim().toLowerCase(), document.getElementById('ps').value);
+    if (r.ok) return location.reload();
+    b.disabled = false; b.textContent = 'Entrar'; err.textContent = r.erro;
+  };
+}
+
+const ehIlha = n => /^e\d\d$/.test(n);
+function quantas() {
+  const n = Object.keys(AULAS), ilhas = n.filter(ehIlha).length, aulas = n.filter(x => /^\d/.test(x)).length;
+  return `${aulas} aula${aulas === 1 ? '' : 's'}${ilhas ? ` e ${ilhas} ilhas do ENEM` : ''}`;
+}
 async function carregarConteudo() {
-  const indice = await Backend.carregarIndice({ comEnem: true });
-  for (const a of indice.blocos.flatMap(b => b.aulas)) {
-    if (a.aula === 'emapa') continue;   // mapa do Plano ENEM: não tem questões
-    const A = await Backend.carregarAula(a.aula, indice);
-    AULAS[A.aula] = A;
-    for (const x of [...(A.cards || []), ...(A.quiz || []), ...(A.questoes || []), ...(A.vf || [])]) ITENS[x.id] = x;
-  }
+  INDICE = await Backend.carregarIndice({ comEnem: true });
+  AULAS = {}; for (const a of INDICE.blocos.flatMap(b => b.aulas)) AULAS[a.aula] = a;
+}
+// Baixa só as aulas das questões que vão aparecer (baixar todas levava quase 1 minuto).
+async function carregarItens(nums) {
+  await Promise.all([...new Set(nums)].filter(n => AULAS[n] && !BAIXADAS.has(n)).map(async n => {
+    try {
+      const A = await Backend.carregarAula(n, INDICE);
+      for (const x of [...(A.cards || []), ...(A.quiz || []), ...(A.questoes || []), ...(A.vf || [])]) ITENS[x.id] = x;
+      BAIXADAS.add(n);
+    } catch {}   // sem o texto, a questão aparece pelo código
+  }));
 }
 
 async function carregar() {
@@ -82,6 +122,8 @@ async function carregar() {
   const taxa = o => o.erros / o.tentativas;
   const topicos = [...porTopico.values()].filter(o => o.tentativas >= MINIMO).sort((a, b) => taxa(b) - taxa(a) || b.erros - a.erros).slice(0, 15);
   const questoes = itens.filter(o => o.tentativas >= MINIMO && o.erros > 0).sort((a, b) => taxa(b) - taxa(a) || b.erros - a.erros).slice(0, 25);
+  await carregarItens(questoes.map(o => o.aula));
+  if (questoes.some(o => !ITENS[o.item])) await carregarItens(['enivel']);
   const pct = geral.respostas ? Math.round(100 * geral.acertos / geral.respostas) : 0;
 
   d.innerHTML = `

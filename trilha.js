@@ -70,6 +70,7 @@ function concluirNo(num, idx) {
 // ---------- som (curtinho, sem arquivo) ----------
 let audio = null;
 function som(tipo) {
+  if (!Backend.ler('rev_som', true)) return;   // desligado no Perfil
   try {
     audio ||= new (window.AudioContext || window.webkitAudioContext)();
     const notas = tipo === 'ok' ? [660, 880] : tipo === 'fim' ? [523, 659, 784, 1047] : [220, 196];
@@ -89,25 +90,19 @@ function barraInferior(ativo) {
   const dev = todos.filter(c => pendente(c.id)).length;
   migrarCaderno();
   const err = contarCaderno();
+  ABA = ativo;
+  const novos = Math.min(99, dev + err);
   return `<nav class="nav-inf">
-    <button data-nav="trilha" class="${ativo === 'trilha' ? 'on' : ''}"><span>${ic('casa')}</span>Trilha</button>
+    <button data-nav="dia" class="${ativo === 'dia' ? 'on' : ''}"><span>${ic('casa')}</span>Hoje</button>
+    <button data-nav="trilha" class="${ativo === 'trilha' ? 'on' : ''}"><span>${ic('livro')}</span>Aulas</button>
+    <button data-nav="praticar" class="${ativo === 'praticar' ? 'on' : ''}"><span>${ic('raio')}${novos ? `<i>${dev + err > 99 ? '99+' : novos}</i>` : ''}</span>Praticar</button>
     <button data-nav="enem" class="${ativo === 'enem' ? 'on' : ''}"><span>${ic('alvo')}</span>ENEM</button>
-    <button data-nav="cards" class="${ativo === 'cards' ? 'on' : ''}"><span>${ic('cards')}${dev ? `<i>${dev > 99 ? '99+' : dev}</i>` : ''}</span>Cards</button>
-    <button data-nav="erros" class="${ativo === 'erros' ? 'on' : ''}"><span>${ic('caderno')}${err ? `<i>${err > 99 ? '99+' : err}</i>` : ''}</span>Erros</button>
-    <button data-nav="questoes"><span>${ic('questoes')}</span>Questões</button>
-    <button data-nav="perfil" class="${ativo === 'perfil' ? 'on' : ''}"><span>${ic('grafico')}</span>Progresso</button>
+    <button data-nav="perfil" class="${ativo === 'perfil' ? 'on' : ''}"><span>${ic('perfil')}</span>Perfil</button>
   </nav>`;
 }
 function ligarBarra() {
   raiz.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => {
-    const n = b.dataset.nav;
-    if (n === 'trilha') telaInicio();
-    else if (n === 'enem') telaPlanoEnem();
-    else if (n === 'cards') telaCards();
-    else if (n === 'erros') telaCaderno();
-    else if (n === 'perfil') telaProgresso();
-    else if (n === 'questoes') telaFiltroQuestoes(listaAulas().map(a => a.aula));
-    else if (n === 'sair' && confirm('Sair da sua conta neste aparelho?')) Backend.sair().then(() => telaLogin());
+    IR_ABA[b.dataset.nav]();
   });
 }
 
@@ -146,9 +141,9 @@ telaInicio = async function () {
         <button class="no ${no.tipo} ${estado} ${atual ? 'atual' : ''}" data-aula="${a.aula}" data-no="${i}" aria-label="${esc(no.nome)}">${icone}</button>
       </div>`;
     }).join('');
-    return `<section class="unidade cor-${cor}">
+    return `<section class="unidade cor-${cor}" id="aula-${a.aula}">
       <div class="faixa"><div><small>AULA ${a.aula}${completa ? ' · CONCLUÍDA' : ''}</small><b>${esc(A.titulo)}</b></div>
-        <button class="guia" data-guia="${a.aula}" title="Modos antigos desta aula">${ic('livro')}</button></div>
+        <button class="guia" data-guia="${a.aula}" title="Treinar esta aula" aria-label="Treinar a aula ${a.aula}">${ic('livro')}</button></div>
       <div class="caminho">${bolinhas}
         <img class="masc-trilha" style="--lado:${-lado}" src="mascote/${['estudando', 'pensando', 'desafiando', 'ideia', 'joinha', 'explicando'][k % 6]}.webp" alt="">
       </div>
@@ -156,10 +151,12 @@ telaInicio = async function () {
   }).join('')).join('');
 
   tela(`${topoTrilha()}
+    <div class="pula-aula"><select id="pula" class="sel" aria-label="Ir para uma aula"><option value="">Ir para a aula…</option>${INDICE.blocos.map(b => `<optgroup label="${esc(b.nome)}">${b.aulas.map(a => `<option value="${a.aula}">${feitosNa(a.aula) >= nosDa(AULAS[a.aula]).length ? '✓ ' : ''}${a.aula} · ${esc(a.titulo)}</option>`).join('')}</optgroup>`).join('')}</select></div>
     <main class="trilha">${htmlAulas}</main>
     ${barraInferior('trilha')}`);
 
   ligarBarra();
+  document.getElementById('pula').onchange = e => { document.getElementById('aula-' + e.target.value)?.scrollIntoView({ block: 'start', behavior: SEM_MOVIMENTO ? 'auto' : 'smooth' }); e.target.value = ''; };
   raiz.querySelectorAll('.no').forEach(b => b.onclick = e => { e.stopPropagation(); abrirPopover(b); });
   raiz.querySelectorAll('[data-guia]').forEach(b => b.onclick = () => telaAula(b.dataset.guia));
   raiz.querySelector('main.trilha').addEventListener('click', () => fecharPopover());
@@ -214,23 +211,18 @@ function abrirBau(num, idx) {
     document.getElementById('palco')?.classList.add('aberto'); som('fim'); confete(70);
     chuvaDeEstrelas(document.getElementById('palco')); contarAte(document.getElementById('xpbau'), 30);
   }, SEM_MOVIMENTO ? 0 : 1100);
-  document.getElementById('cont').onclick = telaInicio;
+  document.getElementById('cont').onclick = voltar;
 }
 
 // ---------- aba Cards: flashcards (os que precisam de "mostrar resposta") ----------
 async function telaCards() {
-  history.replaceState({ t: 'inicio' }, '');
+  marcar('cards');
   await Promise.all(listaAulas().map(a => aula(a.aula)));
   const todos = listaAulas().flatMap(a => AULAS[a.aula].cards);
-  const dev = todos.filter(c => pendente(c.id));
   const dom = todos.filter(c => dominado(c.id)).length;
-  tela(`${topoTrilha()}<main class="trilha">
+  tela(`${cabecalho(true)}<main class="trilha">
     <h1 style="margin-top:16px">Flash<span>cards</span></h1>
     <p class="cards-intro">Vire o card, confira e diga se acertou. O que você errar volta na Revisão do dia.</p>
-    <button class="revdia-cards ${dev.length ? '' : 'vazia'}" id="revdia">
-      <img src="mascote/${dev.length ? 'desafiando' : 'cafe'}.webp" alt="">
-      <span><b>Revisão do dia</b><small>${dev.length ? `${dev.length} card${dev.length > 1 ? 's' : ''} esperando por você` : 'Nada pendente agora. Bora treinar um baralho?'}</small></span>
-    </button>
     <div class="cards-dom">${ic('cards')} <b>${dom}</b> de ${todos.length} cards dominados</div>
     ${INDICE.blocos.map(b => `<div class="bloco-nome">${esc(b.nome)}</div><div class="baralhos">${b.aulas.map(a => {
       const cs = AULAS[a.aula].cards, d = cs.filter(c => dominado(c.id)).length, p = cs.filter(c => pendente(c.id)).length;
@@ -240,9 +232,8 @@ async function telaCards() {
         <span class="barra"><i style="width:${Math.round(100 * d / (cs.length || 1))}%"></i></span></span>
       </button>`;
     }).join('')}</div>`).join('')}
-  </main>${barraInferior('cards')}`);
+  </main>${barraInferior('praticar')}`);
   ligarBarra();
-  document.getElementById('revdia').onclick = () => dev.length ? jogarFlash(embaralhar(dev).slice(0, 30), 'Revisão do dia') : toast('Nada pendente agora. Escolha um baralho!');
   raiz.querySelectorAll('[data-baralho]').forEach(b => b.onclick = () => {
     const A = AULAS[b.dataset.baralho];
     const peso = c => pendente(c.id) ? 0 : !P.itens[c.id] ? 1 : 2 + (P.itens[c.id].c || 0);
@@ -316,9 +307,10 @@ function abrirExplicacao(erros, aoFechar) {
 }
 
 // ---------- a lição ----------
-// vidas: Infinity = sem vidas (Caderno de erros); sair: tela para onde volta ao terminar ou sair
-function jogarLicao(exercicios, { titulo, aoTerminar, bonus = 10, vidas: vidasIniciais = VIDAS, aoResponder, aoSair, sair = aoSair || telaInicio }) {
-  history.pushState({ t: 'jogo' }, '');
+// vidas: Infinity = sem vidas (Caderno de erros)
+function jogarLicao(exercicios, { titulo, aoTerminar, bonus = 10, vidas: vidasIniciais = VIDAS, aoResponder }) {
+  const sair = voltar;   // volta para a tela de onde a lição foi aberta
+  marcar('jogo');
   const fila = [...exercicios], total = exercicios.length, jaErrou = new Set(), erros = [];
   let feitos = 0, acertosDePrimeira = 0, vidas = vidasIniciais, seguidas = 0, xp = 0;
   const mostraVidas = () => vidas === Infinity ? '∞' : vidas;
@@ -463,7 +455,7 @@ function jogarLicao(exercicios, { titulo, aoTerminar, bonus = 10, vidas: vidasIn
       </div>
     </main>`);
     if (erros.length) document.getElementById('rever').onclick = () => abrirExplicacao(erros);
-    document.getElementById('denovo').onclick = () => jogarLicao(exercicios, { titulo, aoTerminar, bonus, vidas: vidasIniciais, aoResponder, aoSair, sair });
+    document.getElementById('denovo').onclick = () => jogarLicao(exercicios, { titulo, aoTerminar, bonus, vidas: vidasIniciais, aoResponder });
     document.getElementById('volta').onclick = sair;
   }
 
@@ -500,4 +492,4 @@ function jogarLicao(exercicios, { titulo, aoTerminar, bonus = 10, vidas: vidasIn
 // voltar do navegador com o "Entenda o erro" aberto: some com ele
 window.addEventListener('popstate', () => { document.querySelector('.explica')?.remove(); document.body.style.overflow = ''; });
 
-iniciar();
+// iniciar() é chamado no fim de navegacao.js (o último arquivo)

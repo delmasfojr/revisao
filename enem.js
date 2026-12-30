@@ -47,7 +47,7 @@ async function telaPlanoEnem() {
   tela(`${topoTrilha()}<main class="enem">
     <div class="enem-meta"><b>Você domina ${M_.dominioGeral(mapa, est)}%</b> do que mais cai<div class="bar"><i style="width:${M_.dominioGeral(mapa, est)}%"></i></div></div>
     ${semNivel ? `<div class="enem-chamada"><img src="mascote/desafiando.webp" alt=""><div><p>Faça o nivelamento para eu montar seu plano!</p><button class="btn3d" id="nivel">FAZER NIVELAMENTO</button></div></div>`
-      : `<div class="enem-acoes"><button class="btn3d verde" id="rev">${ic('repetir')} REVISÃO DO DIA</button><button class="btn3d branco" id="nivel">REFAZER NIVELAMENTO</button></div>`}
+      : `<div class="enem-acoes"><button class="btn3d verde" id="rev">${ic('repetir')} REVISÃO DO ENEM</button><button class="btn3d branco" id="nivel">REFAZER NIVELAMENTO</button></div>`}
     <button class="banco-entrada" id="banco"><img src="mascote/desafiando.webp" alt=""><span><b>Questões estilo ENEM</b><small>Escolha o assunto e resolva no formato da prova, com gabarito comentado.</small></span></button>
     <h2 class="enem-tit">Seu <span>arquipélago</span></h2><p class="enem-sub">Ilha grande = cai muito. Conquiste as vermelhas primeiro!</p>
     <div class="arquipelago" style="height:${y + 20}px"><svg class="rota" aria-hidden="true"></svg>${ilhas}</div>
@@ -96,8 +96,7 @@ async function treinarCasa(mapa, c) {
   jogarLicao(exs, {
     titulo: `${c.titulo} · ${no.nome}`,
     aoResponder: (it, ok) => { M_.responder(est, c.id, ok); est.vistos[it.id] = ok ? 1 : 0; },
-    aoTerminar: () => { est.trilha[c.id] = Math.min(feitos + 1, nos.length - 1); salvar(); },
-    aoSair: telaPlanoEnem
+    aoTerminar: () => { est.trilha[c.id] = Math.min(feitos + 1, nos.length - 1); salvar(); }
   });
 }
 
@@ -111,13 +110,13 @@ async function jogarRevisaoEnem(mapa) {
   const lista = M_.revisaoDoDia(mapa, est, itens, Date.now(), 8);
   if (!lista.length) return toast('Nada para revisar agora. Treine uma ilha!');
   jogarLicao(lista.map(x => ({ tipo: x.item._t, item: x.item })), {
-    titulo: 'Revisão do dia', bonus: 15,
-    aoResponder: (it, ok) => { M_.responder(est, M_.casaDoItem(it.id), ok); est.vistos[it.id] = ok ? 1 : 0; },
-    aoSair: telaPlanoEnem
+    titulo: 'Revisão do ENEM', bonus: 15,
+    aoResponder: (it, ok) => { M_.responder(est, M_.casaDoItem(it.id), ok); est.vistos[it.id] = ok ? 1 : 0; }
   });
 }
 
 function telaNivelamento() {
+  marcar('nivel');
   const op = [[15, 'Rápido', '~20 min'], [30, 'Completo', '~40 min'], [45, 'Prova inteira', '~1h30']];
   tela(`${cabecalho(true)}<main class="enem nivel-escolha">
     <img class="masc" src="mascote/estudando.webp" alt="">
@@ -134,7 +133,7 @@ async function jogarNivelamento(n) {
   const qs = M_.montarNivelamento(mapa, pool, n);
   if (!qs.length) return toast('O nivelamento ainda está sendo preparado. Volte em breve!');
   const resp = []; let i = 0;
-  history.pushState({ t: 'jogo' }, '');
+  marcar('jogo');
   function mostrar() {
     if (i >= qs.length) return fimNivelamento(mapa, resp, n);
     const it = qs[i];
@@ -230,7 +229,7 @@ async function telaMoldes(mapa, c) {
   const A = await tentarEnem(c.id);
   const ms = Object.entries(A?.moldes || {}).sort((a, b) => b[1].reais - a[1].reais);
   if (!ms.length) return toast(PREPARANDO_ENEM);
-  history.pushState({ t: 'jogo' }, '');
+  marcar('moldes'); ROTAS.moldes = () => telaMoldes(mapa, c);
   const max = Math.max(...ms.map(([, m]) => m.reais));
   const exemplo = m => (A.quiz || []).find(q => q.id === m.exemplo);
   const bloco = ([id, m], n) => {
@@ -260,7 +259,7 @@ async function telaMoldes(mapa, c) {
       <h2 class="enem-tit">${esc(c.titulo)}</h2>
       ${ms.map(bloco).join('')}
     </main>`);
-  document.getElementById('voltar').onclick = telaPlanoEnem;
+  document.getElementById('voltar').onclick = voltar;
   raiz.querySelectorAll('.mold-ver').forEach(b => b.onclick = () => {
     const ol = b.nextElementSibling; ol.hidden = !ol.hidden;
     b.previousElementSibling.classList.toggle('revelado', !ol.hidden);
@@ -272,8 +271,7 @@ async function telaMoldes(mapa, c) {
     if (!exs.length) return toast('Ainda não há questões desse molde.');
     jogarLicao(exs, {
       titulo: A.moldes[id].nome,
-      aoResponder: (it, ok) => { M_.responder(est, c.id, ok); est.vistos[it.id] = ok ? 1 : 0; },
-      aoSair: () => telaMoldes(mapa, c)
+      aoResponder: (it, ok) => { M_.responder(est, c.id, ok); est.vistos[it.id] = ok ? 1 : 0; }
     });
   });
 }
@@ -287,13 +285,13 @@ function placarCasa(A) {
   return { total: qs.length, feitas: feitas.length, certas: feitas.filter(e => est.vistos[e.item.id] === 1).length };
 }
 async function telaBancoEnem(mapa) {
-  history.pushState({ t: 'jogo' }, '');
+  marcar('banco');
   const est = estadoEnem(), casas = M_.ordemPlano(mapa, est).filter(c => c.lancada);
   tela(`<header><button id="voltar" aria-label="Voltar">←</button><div class="marca">Questões <span>ENEM</span></div></header>
     <main class="enem banco"><h1>Questões estilo <span>ENEM</span></h1>
     <p class="enem-sub">Os assuntos que mais caem, na ordem do seu plano. Cada um tem questões das provas e questões inéditas montadas nos mesmos moldes.</p>
     <div id="lista"><p>Carregando…</p></div></main>`);
-  document.getElementById('voltar').onclick = telaPlanoEnem;
+  document.getElementById('voltar').onclick = voltar;
   const dados = await Promise.all(casas.map(c => tentarEnem(c.id)));
   const lista = document.getElementById('lista');
   if (!lista) return;   // o aluno saiu enquanto carregava
@@ -308,7 +306,7 @@ async function telaBancoEnem(mapa) {
   lista.querySelectorAll('.banco-casa').forEach(b => b.onclick = () => telaBancoCasa(mapa, casas[+b.dataset.i], dados[+b.dataset.i]));
 }
 function telaBancoCasa(mapa, c, A) {
-  history.pushState({ t: 'jogo' }, '');
+  marcar('casa'); ROTAS.casa = () => telaBancoCasa(mapa, c, A);
   const est = estadoEnem(), todas = questoesDaCasa(A);
   const ms = Object.entries(A.moldes || {}).sort((a, b) => b[1].reais - a[1].reais);
   tela(`<header><button id="voltar" aria-label="Voltar">←</button><div class="marca">Questões <span>ENEM</span></div></header>
@@ -333,14 +331,13 @@ function telaBancoCasa(mapa, c, A) {
   });
   const contar = () => { const n = filtrar().length; $('qtd').textContent = `${n} ${n === 1 ? 'questão' : 'questões'} nesse filtro.`; $('ir').disabled = !n; };
   ['fm', 'fo', 'fs'].forEach(id => $(id).onchange = contar); contar();
-  $('voltar').onclick = () => telaBancoEnem(mapa);
+  $('voltar').onclick = voltar;
   $('moldes')?.addEventListener('click', () => telaMoldes(mapa, c));
   $('ir').onclick = () => {
     const lista = embaralhar(filtrar()).slice(0, +$('fn').value);
     jogarLicao(lista, {
       titulo: `${c.titulo} · estilo ENEM`, vidas: Infinity, bonus: 10,
-      aoResponder: (it, ok) => { M_.responder(est, c.id, ok); est.vistos[it.id] = ok ? 1 : 0; },
-      aoSair: () => telaBancoCasa(mapa, c, A)
+      aoResponder: (it, ok) => { M_.responder(est, c.id, ok); est.vistos[it.id] = ok ? 1 : 0; }
     });
   };
 }

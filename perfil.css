@@ -1,0 +1,42 @@
+/* aba Perfil */
+.pf-volta{background:none;padding:4px 8px;font-size:22px;margin-right:-6px}
+.pf-quem{display:flex;align-items:center;gap:14px;background:#fff;border:2px solid var(--navy);border-radius:14px;box-shadow:3px 3px 0 var(--navy);padding:14px}
+.pf-quem>div{min-width:0}
+.pf-quem b{display:block;font:26px 'Anton',Impact,sans-serif;line-height:1.15;overflow-wrap:anywhere}
+.pf-quem small{display:block;color:#556;font-size:13.5px;overflow-wrap:anywhere}
+.pf-quem em{display:inline-block;margin-top:6px;background:var(--azul);border-radius:99px;padding:2px 10px;font:700 12.5px 'Open Sans',sans-serif}
+.pf-foto,.pf-avatares button{padding:0;overflow:hidden;border-radius:50%;background:#FFE3C7;border:3px solid var(--lar);flex:none}
+.pf-foto{width:84px;height:84px}
+.pf-foto img,.pf-avatares img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.pf-avatares{display:grid;grid-template-columns:repeat(4,64px);justify-content:center;gap:12px;margin-top:14px}
+.pf-avatares button{width:64px;height:64px;border-color:var(--cinza)}
+.pf-avatares button.on{border-color:var(--lar)}
+.pf-nome .btn3d{margin-top:10px}
+.pf-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.pf-nums div{background:#fff;border:2px solid var(--navy);border-radius:14px;padding:10px 4px;text-align:center}
+.pf-nums .premio{width:28px;height:28px}
+.pf-nums b{display:block;font:22px 'Anton',Impact,sans-serif}
+.pf-nums small{color:#556;font-size:12.5px}
+.pf-lista{background:#fff;border:2px solid var(--navy);border-radius:14px;overflow:hidden}
+.pf-linha{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border-radius:0;padding:13px 14px}
+.pf-linha+.pf-linha{border-top:1px solid var(--cinza)}
+.pf-linha>.icn{font-size:24px;color:var(--lar);flex:none}
+.pf-linha>span{flex:1;min-width:0}
+.pf-linha b{display:block}
+.pf-linha small{display:block;font-weight:400;color:#556;font-size:13px}
+.pf-linha>i{font-style:normal;font-size:22px;color:#8A8F99}
+.pf-chave{width:46px;height:26px;border-radius:99px;background:var(--cinza);position:relative;flex:none;transition:background .15s}
+.pf-chave::after{content:'';position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+[aria-checked="true"] .pf-chave{background:var(--verde)}
+[aria-checked="true"] .pf-chave::after{left:23px}
+.pf-sair{margin-top:26px;color:var(--verm)}
+.pf-nota{text-align:center}
+
+/* telas de dentro: mesmo cabeçalho claro das abas */
+#raiz header{background:#fff;color:var(--navy);border-bottom:2px solid var(--borda)}
+#raiz header button{color:var(--navy)}
+/* escolher a aula sem rolar a trilha inteira */
+.pula-aula{position:sticky;top:var(--topo,58px);z-index:15;background:var(--creme);padding:8px 16px;max-width:620px;margin:0 auto}
+.pula-aula .sel{border-color:var(--navy);font-weight:700}
+.unidade{scroll-margin-top:130px}
+.pr-num{background:var(--verm);color:#fff;border-radius:99px;font:800 12px 'Open Sans',sans-serif;padding:2px 8px}

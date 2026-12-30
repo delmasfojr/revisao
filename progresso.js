@@ -156,7 +156,7 @@ function proximaConquista() {
 
 // ---------- tela ----------
 async function telaProgresso() {
-  history.replaceState({ t: 'progresso' }, '');
+  marcar('progresso');
   await Promise.all(listaAulas().map(a => aula(a.aula)));
   if (migrarEstudo()) salvar();
   checarConquistas();   // antes de desenhar: os pontos do topo já vêm com o prêmio
@@ -205,7 +205,7 @@ async function telaProgresso() {
   }).join('');
   const totalMedalhas = CONQUISTAS.reduce((s, c) => s + nivelDe(c), 0);
 
-  tela(`<div class="topo-trilha"><div class="marca">Meu <span>progresso</span></div>
+  tela(`<div class="topo-trilha"><button class="pf-volta" id="pg-volta" aria-label="Voltar ao perfil">←</button><div class="marca">Meu <span>progresso</span></div>
       <div class="st" title="Pontos">${premio('estrela')}<b>${P.xp || 0}</b></div></div>
     <main class="progresso">
       <section class="pg-resumo">
@@ -247,11 +247,10 @@ async function telaProgresso() {
         : `<p class="pg-vazio">Você ainda não começou nenhuma aula. A trilha está te esperando!</p>`}
       ${naoComecadas && comecadas.length ? `<p class="pg-sub">${naoComecadas} ${naoComecadas === 1 ? 'aula ainda não começada' : 'aulas ainda não começadas'}.</p>` : ''}
 
-      <button class="link av-sair" id="pg-sair">Sair da conta neste aparelho</button>
     </main>
     ${barraInferior('perfil')}`);
   ligarBarra();
   raiz.querySelectorAll('[data-aula]').forEach(b => b.onclick = () => telaAula(b.dataset.aula));
   document.getElementById('pg-caderno')?.addEventListener('click', () => telaCaderno());
-  document.getElementById('pg-sair').onclick = () => { if (confirm('Sair da sua conta neste aparelho?')) Backend.sair().then(() => telaLogin()); };
+  document.getElementById('pg-volta').onclick = voltar;
 }
