@@ -110,12 +110,19 @@
     return out;
   }
 
+  // o aluno ficou sem um modo: o que faltava dele sai do dia (o que já foi feito fica)
+  function tirarTipo(plano, tipo) {
+    plano.blocos = (plano.blocos || []).filter(b => b.tipo !== tipo || b.feito);
+    plano.pend = (plano.pend || []).filter(x => x.tipo !== tipo);
+    return plano;
+  }
+
   function limpar(planos, data, dias = GUARDA_DIAS) {
     const limite = somarDias(data, -dias);
     for (const k of Object.keys(planos)) if (k < limite) delete planos[k];
     return planos;
   }
 
-  const API = { hm, fmt, diaDaSemana, ontem, janelasLivres, montarFila, segundosPorResposta, encaixar, planejar, marcar, alternar, pendenciasDeOntem, limpar, PESADOS, MAX_BLOCO, PAUSA, MIN_PESADO, GUARDA_DIAS, _somarDias: somarDias };
+  const API = { hm, fmt, diaDaSemana, ontem, janelasLivres, montarFila, segundosPorResposta, encaixar, planejar, marcar, alternar, pendenciasDeOntem, tirarTipo, limpar, PESADOS, MAX_BLOCO, PAUSA, MIN_PESADO, GUARDA_DIAS, _somarDias: somarDias };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else raiz.MeuDiaMotor = API;
 })(typeof window !== 'undefined' ? window : globalThis);

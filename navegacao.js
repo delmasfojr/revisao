@@ -1,11 +1,11 @@
-// Navegação: as 5 abas (Hoje, Aulas, Praticar, ENEM, Perfil), a tela Praticar e o "voltar".
+// Navegação: as 5 abas (Hoje, Aulas, Praticar, ENEM/Concurso/Modos, Perfil), a tela Praticar e o "voltar".
 // Carregar por ÚLTIMO: é aqui que o app começa (iniciar()).
 // Cada tela anota onde está em history.state.t. Telas de aba usam replaceState; telas de dentro usam marcar().
 // Assim, voltar (seta da tela ou botão do celular) leva para a tela de onde a pessoa veio.
 var ABA = 'dia';   // última aba aberta (barraInferior atualiza)
-const IR_ABA = { dia: () => telaMeuDia(), trilha: () => telaInicio(), praticar: () => telaPraticar(), enem: () => telaPlanoEnem(), perfil: () => telaPerfil() };
+const IR_ABA = { dia: () => telaMeuDia(), trilha: () => telaInicio(), praticar: () => telaPraticar(), modo: () => telaModo(), perfil: () => telaPerfil() };
 const ROTAS = {
-  meudia: IR_ABA.dia, inicio: IR_ABA.trilha, praticar: IR_ABA.praticar, enem: IR_ABA.enem, perfil: IR_ABA.perfil,
+  meudia: IR_ABA.dia, inicio: IR_ABA.trilha, praticar: IR_ABA.praticar, enem: () => telaPlanoEnem(), concurso: () => telaPlanoConcurso(), modos: IR_ABA.modo, perfil: IR_ABA.perfil,
   cards: () => telaCards(), erros: () => telaCaderno(), progresso: () => telaProgresso(), agenda: () => telaAgenda(!P.agenda), senha: () => telaTrocarSenha(),
   aula: s => telaAula(s.num), questoes: s => telaFiltroQuestoes(s.aulas),
   nivel: () => telaNivelamento(), banco: async () => telaBancoEnem(await carregarEnem('emapa'))

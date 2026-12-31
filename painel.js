@@ -30,10 +30,13 @@ async function iniciar() {
     <div class="sec-p" style="margin-top:0"><h2>Liberar <span>alunos</span></h2>
       <p class="vazio">Cole os e-mails de quem comprou (um por linha). No app, o aluno toca em <b>Primeiro acesso / esqueci a senha</b>, recebe um código nesse e-mail e cria a senha dele.</p>
       <textarea id="novos" aria-label="E-mails para liberar" placeholder="aluno1@email.com&#10;aluno2@email.com"></textarea>
+      <fieldset class="modos-novo"><legend>O que a pessoa comprou?</legend>
+        ${ORDEM_MODOS.map(m => `<label><input type="checkbox" name="modo-novo" value="${m}"> ${NOME_MODO[m]}</label>`).join('')}</fieldset>
+      <p class="vazio">ENEM e Concurso já incluem a Base. Marque Base só para quem comprou apenas ela.</p>
       <label for="prazo">Por quanto tempo?</label>
       ${campoPrazo('prazo', ultimoPrazo())}
       <button class="principal" id="liberar" style="margin-top:10px">Liberar acesso</button>
-      <p class="vazio">Se o e-mail já estiver na lista, ele fica com o prazo que você escolher aqui.</p>
+      <p class="vazio">Se a pessoa já tiver o modo marcado, ele fica com o prazo que você escolher aqui. Os outros modos dela não mudam.</p>
       <div id="alunos" style="margin-top:12px"></div>
     </div>
     ${Backend.online ? '' : '<div class="aviso"><b>Modo teste:</b> os números abaixo são só das respostas feitas neste aparelho.</div>'}
@@ -58,7 +61,7 @@ async function iniciar() {
     } catch (e) { st.textContent = 'Erro: ' + e.message; }
     bt.disabled = false;
   };
-  carregar(); listarAlunos();
+  carregar(); listarAlunos(); blocoHotmart();
 }
 
 // Painel aberto sem login (ou com conta de aluno): entra aqui mesmo.
@@ -201,14 +204,29 @@ function situacao(a) {
 }
 let ALUNOS = [], VER = 'todos', BUSCA = '';
 
+// Um aluno por linha, com os modos dele. Vencido = nenhum modo no prazo.
+function agrupar(acessos) {
+  const m = new Map();
+  for (const x of acessos) {
+    if (!m.has(x.email)) m.set(x.email, { email: x.email, modos: [] });
+    m.get(x.email).modos.push({ ...x, s: situacao(x) });
+  }
+  for (const a of m.values()) a.modos.sort((x, y) => ORDEM_MODOS.indexOf(x.modo) - ORDEM_MODOS.indexOf(y.modo));
+  return [...m.values()];
+}
+const NOME_MODO = { base: 'Base', enem: 'ENEM', concurso: 'Concurso' }, ORDEM_MODOS = Object.keys(NOME_MODO);
+const temSituacao = (a, t) => a.modos.some(x => x.s.tipo === t);
+const ativo = a => a.modos.some(x => x.s.tipo !== 'vencido');
+
 async function listarAlunos() {
   const el = document.getElementById('alunos');
-  try { ALUNOS = await Backend.listarLiberados(); }
+  try { ALUNOS = agrupar(await Backend.listarAcessos()); }
   catch (e) { el.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
-  const conta = t => ALUNOS.filter(a => situacao(a).tipo === t).length, venc = conta('vencido'), perto = conta('perto'), ativos = ALUNOS.length - venc;
+  const conta = t => ALUNOS.filter(a => temSituacao(a, t)).length, venc = conta('vencido'), perto = conta('perto');
+  const ativos = ALUNOS.filter(ativo).length, fora = ALUNOS.length - ativos;
   if ((VER === 'vencido' && !venc) || (VER === 'perto' && !perto)) VER = 'todos';
   const op = (v, t) => `<button class="mini filtro-al ${VER === v ? 'on' : ''}" data-ver="${v}" aria-pressed="${VER === v}">${t}</button>`;
-  el.innerHTML = `<p class="vazio">${ativos} aluno${ativos === 1 ? '' : 's'} com acesso${venc ? ` e ${venc} com o prazo vencido` : ''}.</p>
+  el.innerHTML = `<p class="vazio">${ativos} aluno${ativos === 1 ? '' : 's'} com acesso${fora ? ` e ${fora} com tudo vencido` : ''}.</p>
     ${venc || perto ? `<div class="filtro">${op('todos', `Todos (${ALUNOS.length})`)}${perto ? op('perto', `Vencem em até 7 dias (${perto})`) : ''}${venc ? op('vencido', `Vencidos (${venc})`) : ''}</div>` : ''}
     ${ALUNOS.length > 8 ? `<input id="busca-al" type="search" placeholder="Procurar e-mail" aria-label="Procurar e-mail" value="${esc(BUSCA)}">` : ''}
     <div id="lista-al"></div>`;
@@ -219,25 +237,35 @@ async function listarAlunos() {
 }
 function mostrarAlunos() {
   const el = document.getElementById('lista-al'), t = BUSCA.trim().toLowerCase();
-  const l = ALUNOS.filter(a => (VER === 'todos' || situacao(a).tipo === VER) && (!t || a.email.includes(t)));
-  el.innerHTML = l.map(a => { const s = situacao(a); return `<div class="aluno"><span>${esc(a.email)}<small class="pz ${s.tipo}">${s.txt}</small></span>
-    <button class="mudar" data-mudar="${esc(a.email)}">${s.tipo === 'vencido' ? 'renovar' : 'mudar prazo'}</button><button data-tirar="${esc(a.email)}">tirar acesso</button></div>`; }).join('')
+  const l = ALUNOS.filter(a => (VER === 'todos' || temSituacao(a, VER)) && (!t || a.email.includes(t)));
+  el.innerHTML = l.map(a => `<div class="aluno-m" data-email="${esc(a.email)}">
+      <div class="aluno"><span>${esc(a.email)}</span><button data-tudo>tirar tudo</button></div>
+      ${a.modos.map(x => `<div class="modo-al"><b>${NOME_MODO[x.modo]}</b><small class="pz ${x.s.tipo}">${x.s.txt}</small>
+        <button class="mudar" data-mudar="${x.modo}">${x.s.tipo === 'vencido' ? 'renovar' : 'mudar prazo'}</button><button data-tirar="${x.modo}" aria-label="Tirar ${NOME_MODO[x.modo]} de ${esc(a.email)}">tirar</button></div>`).join('')}
+    </div>`).join('')
     || (ALUNOS.length ? '<p class="vazio">Nenhum aluno aqui.</p>' : '');
-  el.querySelectorAll('[data-tirar]').forEach(b => b.onclick = async () => {
-    if (!confirm(`Tirar o acesso de ${b.dataset.tirar}?`)) return;
-    try { await Backend.bloquear(b.dataset.tirar); } catch (e) { alert('Erro: ' + e.message); }
+  const emailDe = b => b.closest('[data-email]').dataset.email;
+  const tirar = async (email, modo, pergunta) => {
+    if (!confirm(pergunta)) return;
+    try { await Backend.tirarAcesso(email, modo); } catch (e) { alert('Erro: ' + e.message); }
     listarAlunos();
+  };
+  el.querySelectorAll('[data-tudo]').forEach(b => b.onclick = () => tirar(emailDe(b), null, `Tirar TODOS os acessos de ${emailDe(b)}?`));
+  el.querySelectorAll('[data-tirar]').forEach(b => b.onclick = () => {
+    const email = emailDe(b), m = b.dataset.tirar, outros = ALUNOS.find(a => a.email === email).modos.filter(x => x.modo !== m && x.s.tipo !== 'vencido');
+    tirar(email, m, `Tirar ${NOME_MODO[m]} de ${email}?` + (!outros.length ? ' A pessoa fica sem nenhum acesso.'
+      : m === 'base' ? ` Ela continua vendo a Base, que vem junto com ${outros.map(x => NOME_MODO[x.modo]).join(' e ')}.` : ''));
   });
   el.querySelectorAll('[data-mudar]').forEach(b => b.onclick = () => {
-    const linha = b.closest('.aluno'), aberto = document.getElementById('novo-prazo'), mesma = aberto?.previousElementSibling === linha;
+    const linha = b.closest('.modo-al'), aberto = document.getElementById('novo-prazo'), mesma = aberto?.previousElementSibling === linha;
     aberto?.remove();
     if (mesma) return;
-    linha.insertAdjacentHTML('afterend', `<div id="novo-prazo" class="novo-prazo"><label for="pz1">Novo prazo, contando de hoje</label>${campoPrazo('pz1', '30')}
+    linha.insertAdjacentHTML('afterend', `<div id="novo-prazo" class="novo-prazo"><label for="pz1">Novo prazo de ${NOME_MODO[b.dataset.mudar]}, contando de hoje</label>${campoPrazo('pz1', '30')}
       <button class="principal" id="pz-ok">Salvar prazo</button></div>`);
     ligarPrazo('pz1');
     document.getElementById('pz-ok').onclick = async e => {
       e.target.disabled = true;
-      try { await Backend.liberar([b.dataset.mudar], lerPrazo('pz1')); await listarAlunos(); }
+      try { await Backend.liberar([emailDe(b)], [b.dataset.mudar], lerPrazo('pz1')); await listarAlunos(); }
       catch (x) { alert(x.message); e.target.disabled = false; }
     };
   });
@@ -247,9 +275,10 @@ async function liberar() {
   const t = document.getElementById('novos'), b = document.getElementById('liberar');
   b.disabled = true;
   try {
-    const expira = lerPrazo('prazo'), n = await Backend.liberar(t.value.split(/[\s,;]+/), expira);
+    const modos = [...document.querySelectorAll('[name=modo-novo]:checked')].map(x => x.value);
+    const expira = lerPrazo('prazo'), n = await Backend.liberar(t.value.split(/[\s,;]+/), modos, expira);
     if (n) { t.value = ''; Backend.gravar('rev_prazo', document.getElementById('prazo').value); listarAlunos(); }
-    alert(n ? `${n} e-mail${n > 1 ? 's' : ''} liberado${n > 1 ? 's' : ''} ${expira ? 'até ' + dataBr(expira) : 'sem prazo'}.` : 'Nenhum e-mail válido.');
+    alert(n ? `${n} e-mail${n > 1 ? 's' : ''} liberado${n > 1 ? 's' : ''} em ${modos.map(m => NOME_MODO[m]).join(' + ')}, ${expira ? 'até ' + dataBr(expira) : 'sem prazo'}.` : 'Nenhum e-mail válido.');
   } catch (e) { alert('Erro: ' + e.message); }
   b.disabled = false;
 }

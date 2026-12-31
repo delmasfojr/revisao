@@ -169,9 +169,9 @@ async function telaProgresso() {
   const SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
   // tópicos: pontos fortes, o que melhorou, o que falta melhorar
-  const nomeAula = num => AULAS[num]?.titulo || `Aula ${num}`;
+  const nomeAula = num => AULAS[num]?.titulo || nomeDaAula(num);
   const taxa = s => s.length ? [...s].filter(c => c === '1').length / s.length : 0;
-  const tops = Object.entries(E.top).map(([k, s]) => {
+  const tops = Object.entries(E.top).filter(([k]) => podeAbrir(k.split('|')[0])).map(([k, s]) => {
     const [aulaN, topico] = k.split('|'), rec = s.slice(-10);
     const antes = s.slice(0, -5), agora = s.slice(-5);
     return { aula: aulaN, topico, n: s.length, acc: taxa(rec), ganho: antes.length >= 3 && s.length >= 8 ? taxa(agora) - taxa(antes) : 0, antes: taxa(antes), agora: taxa(agora) };
@@ -181,7 +181,7 @@ async function telaProgresso() {
   const fortes = tops.filter(t => t.n >= 5 && t.acc >= .85).sort((a, b) => b.acc - a.acc || b.n - a.n).slice(0, 5);
   const melhorou = tops.filter(t => t.ganho >= .2).sort((a, b) => b.ganho - a.ganho).slice(0, 5);
   const pct = x => `${Math.round(x * 100)}%`;
-  const linhaTop = (t, extra) => `<div class="pg-top"><div><b>${esc(t.topico)}</b><small>Aula ${t.aula} · ${esc(nomeAula(t.aula))}</small></div>${extra}</div>`;
+  const linhaTop = (t, extra) => `<div class="pg-top"><div><b>${esc(t.topico)}</b><small>${nomeDaAula(t.aula)} · ${esc(nomeAula(t.aula))}</small></div>${extra}</div>`;
 
   // o que já revisou: itens vistos por aula
   const vistoNaAula = A => {

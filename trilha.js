@@ -22,9 +22,10 @@ function gruposDa(A) {
   return g.filter(x => x.length);
 }
 // nós da trilha de uma aula: lições + desafio + baú
+// Tema com "licoes" (Matemática do zero): cada lição tem uma explicação antes (ensino) e perguntas próprias, em ordem de dificuldade.
 function nosDa(A) {
   return [
-    ...gruposDa(A).map((g, i, all) => ({ tipo: 'licao', grupo: g, nome: `Lição ${i + 1} de ${all.length}` })),
+    ...A.licoes ? A.licoes.map((l, i, all) => ({ tipo: 'licao', licao: i + 1, ensino: l.ensino, grupo: [l.nome], nome: `Lição ${i + 1} de ${all.length}` })) : gruposDa(A).map((g, i, all) => ({ tipo: 'licao', grupo: g, nome: `Lição ${i + 1} de ${all.length}` })),
     { tipo: 'desafio', nome: 'Desafio da aula' },
     { tipo: 'bau', nome: 'Baú da aula' }
   ];
@@ -34,7 +35,9 @@ const visto = id => (P.vistos ||= {})[id];
 function marcarVisto(id, ok) { (P.vistos ||= {})[id] = ok ? 1 : 0; }
 // ordem de preferência: nunca vista → errada antes → já acertada
 const jaViu = x => visto(x.id) === undefined ? 0 : visto(x.id) === 0 ? 1 : 2;
-function exerciciosDaLicao(A, grupo) {
+function exerciciosDaLicao(A, grupo, licao) {
+  if (licao) return [...A.quiz.map(item => ({ tipo: 'quiz', item })), ...A.vf.map(item => ({ tipo: 'vf', item }))]
+    .filter(e => e.item.licao === licao).sort((a, b) => a.item.passo - b.item.passo);
   const lim = Math.max(3, Math.ceil(POR_LICAO / grupo.length));
   const ex = [];
   for (const t of grupo) {
@@ -63,7 +66,7 @@ let RECEM = null;   // última etapa concluída: a trilha anima ela e libera a p
 function concluirNo(num, idx) {
   P.trilha ||= {};
   if (feitosNa(num) <= idx) RECEM = { num, idx };
-  if (feitosNa(num) <= idx) P.trilha[num] = idx + 1;
+  if (feitosNa(num) <= idx) { P.trilha[num] = idx + 1; P.ultAula = num; }   // ultAula: o Continuar segue daqui
   salvar();
 }
 
@@ -96,7 +99,7 @@ function barraInferior(ativo) {
     <button data-nav="dia" class="${ativo === 'dia' ? 'on' : ''}"><span>${ic('casa')}</span>Hoje</button>
     <button data-nav="trilha" class="${ativo === 'trilha' ? 'on' : ''}"><span>${ic('livro')}</span>Aulas</button>
     <button data-nav="praticar" class="${ativo === 'praticar' ? 'on' : ''}"><span>${ic('raio')}${novos ? `<i>${dev + err > 99 ? '99+' : novos}</i>` : ''}</span>Praticar</button>
-    <button data-nav="enem" class="${ativo === 'enem' ? 'on' : ''}"><span>${ic('alvo')}</span>ENEM</button>
+    <button data-nav="modo" class="${ativo === 'modo' ? 'on' : ''}"><span>${ic('alvo')}</span>${abaModo().rotulo}</button>
     <button data-nav="perfil" class="${ativo === 'perfil' ? 'on' : ''}"><span>${ic('perfil')}</span>Perfil</button>
   </nav>`;
 }
@@ -116,23 +119,27 @@ function topoTrilha() {
     </div>`;
 }
 
-telaInicio = async function () {
-  history.replaceState({ t: 'inicio' }, '');
-  if (!listaAulas().length) {
-    tela(`${cabecalho(false)}<main class="fim"><img src="mascote/cafe.webp" alt=""><h1>Aulas <span>a caminho</span></h1><p>O conteúdo está sendo preparado. Volte daqui a pouco!</p></main>`);
+telaInicio = () => telaTrilha('base');
+// a trilha de lições de um modo: 'base' é a aba Aulas; 'concurso', o Plano Concurso
+async function telaTrilha(modo) {
+  const naBase = modo === 'base', blocos = INDICE.blocos.filter(b => b.modo === modo);
+  history.replaceState({ t: naBase ? 'inicio' : modo }, '');
+  if (!blocos.length) {
+    tela(`${cabecalho(false)}<main class="fim"><img src="mascote/cafe.webp" alt=""><h1>Aulas <span>a caminho</span></h1><p>O conteúdo está sendo preparado. Volte daqui a pouco!</p></main>${barraInferior(naBase ? 'trilha' : 'modo')}`);
+    ligarBarra();
     return;
   }
   await Promise.all(listaAulas().map(a => aula(a.aula)));
-  let atualMarcado = false, k = 0;
+  const prox = proximaEtapa(blocos.flatMap(b => b.aulas));   // a mesma etapa do "Continuar"
+  let k = 0;
 
-  const htmlAulas = INDICE.blocos.map(b => `<div class="bloco-nome">${esc(b.nome)}</div>` + b.aulas.map(a => {
+  const htmlAulas = blocos.map(b => `<div class="bloco-nome">${esc(b.nome)}</div>` + b.aulas.map(a => {
     const A = AULAS[a.aula], nos = nosDa(A), feitos = feitosNa(a.aula), cor = CORES[k % 2], lado = k % 2 ? -1 : 1;
     k++;
     const completa = feitos >= nos.length;
     const bolinhas = nos.map((no, i) => {
       const estado = i < feitos ? 'feito' : i === feitos ? 'aberto' : 'fechado';
-      const atual = estado === 'aberto' && !atualMarcado;
-      if (atual) atualMarcado = true;
+      const atual = prox?.a.aula === a.aula && prox.idx === i;
       const icone = no.tipo === 'bau' ? premio(estado === 'feito' ? 'bau-aberto' : 'bau')
         : no.tipo === 'desafio' ? premio('coroa')
         : ic(estado === 'feito' ? 'certo' : 'estrela');
@@ -142,21 +149,21 @@ telaInicio = async function () {
       </div>`;
     }).join('');
     return `<section class="unidade cor-${cor}" id="aula-${a.aula}">
-      <div class="faixa"><div><small>AULA ${a.aula}${completa ? ' · CONCLUÍDA' : ''}</small><b>${esc(A.titulo)}</b></div>
-        <button class="guia" data-guia="${a.aula}" title="Treinar esta aula" aria-label="Treinar a aula ${a.aula}">${ic('livro')}</button></div>
+      <div class="faixa"><div><small>${nomeDaAula(a.aula).toUpperCase()}${completa ? ' · CONCLUÍDA' : ''}</small><b>${esc(A.titulo)}</b></div>
+        <button class="guia" data-guia="${a.aula}" title="Treinar esta aula" aria-label="Treinar: ${nomeDaAula(a.aula)}">${ic('livro')}</button></div>
       <div class="caminho">${bolinhas}
         <img class="masc-trilha" style="--lado:${-lado}" src="mascote/${['estudando', 'pensando', 'desafiando', 'ideia', 'joinha', 'explicando'][k % 6]}.webp" alt="">
       </div>
     </section>`;
   }).join('')).join('');
 
-  tela(`${topoTrilha()}
-    <div class="pula-aula"><select id="pula" class="sel" aria-label="Ir para uma aula"><option value="">Ir para a aula…</option>${INDICE.blocos.map(b => `<optgroup label="${esc(b.nome)}">${b.aulas.map(a => `<option value="${a.aula}">${feitosNa(a.aula) >= nosDa(AULAS[a.aula]).length ? '✓ ' : ''}${a.aula} · ${esc(a.titulo)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+  tela(`${topoTrilha()}${naBase ? '' : seletorModo(modo)}
+    <div class="pula-aula"><select id="pula" class="sel" aria-label="Ir para uma aula"><option value="">Ir para a aula…</option>${blocos.map(b => `<optgroup label="${esc(b.nome)}">${b.aulas.map(a => `<option value="${a.aula}">${feitosNa(a.aula) >= nosDa(AULAS[a.aula]).length ? '✓ ' : ''}${numCurto(a.aula)} · ${esc(a.titulo)}</option>`).join('')}</optgroup>`).join('')}</select></div>
     <main class="trilha">${htmlAulas}</main>
-    ${barraInferior('trilha')}`);
+    ${barraInferior(naBase ? 'trilha' : 'modo')}`);
 
-  ligarBarra();
-  document.getElementById('pula').onchange = e => { document.getElementById('aula-' + e.target.value)?.scrollIntoView({ block: 'start', behavior: SEM_MOVIMENTO ? 'auto' : 'smooth' }); e.target.value = ''; };
+  ligarBarra(); ligarSeletorModo();
+  document.getElementById('pula').onchange = e => { irAte(document.getElementById('aula-' + e.target.value), 'start'); e.target.value = ''; };
   raiz.querySelectorAll('.no').forEach(b => b.onclick = e => { e.stopPropagation(); abrirPopover(b); });
   raiz.querySelectorAll('[data-guia]').forEach(b => b.onclick = () => telaAula(b.dataset.guia));
   raiz.querySelector('main.trilha').addEventListener('click', () => fecharPopover());
@@ -164,12 +171,18 @@ telaInicio = async function () {
   if (RECEM) {
     const feito = raiz.querySelector(`.no[data-aula="${RECEM.num}"][data-no="${RECEM.idx}"]`);
     const prox = raiz.querySelector(`.no[data-aula="${RECEM.num}"][data-no="${RECEM.idx + 1}"]`);
-    if (feito) { feito.classList.add('acabou'); setTimeout(() => feito.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60); }
+    if (feito) { feito.classList.add('acabou'); setTimeout(() => irAte(feito), 60); }
     if (prox) setTimeout(() => prox.classList.add('liberou'), 700);
     RECEM = null;
-  } else if (atual) setTimeout(() => atual.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
-};
+  } else if (atual && (naBase || atual.getBoundingClientRect().bottom > innerHeight - 90)) setTimeout(() => irAte(atual), 60);
+}
 
+// leva a tela até a etapa; se estiver longe (a trilha é comprida), pula direto em vez de rolar tudo
+function irAte(el, block = 'center') {
+  if (!el) return;
+  const longe = Math.abs(el.getBoundingClientRect().top) > innerHeight * 3;
+  el.scrollIntoView({ block, behavior: SEM_MOVIMENTO || longe ? 'instant' : 'smooth' });
+}
 function fecharPopover() { raiz.querySelectorAll('.popover').forEach(p => p.remove()); }
 function abrirPopover(b) {
   const jaAberto = b.parentElement.querySelector('.popover');
@@ -192,9 +205,9 @@ function abrirPopover(b) {
   const ir = pop.querySelector('[data-ir]');
   if (ir) ir.onclick = () => {
     if (no.tipo === 'bau') return abrirBau(num, idx);
-    const ex = no.tipo === 'licao' ? exerciciosDaLicao(A, no.grupo) : exerciciosDoDesafio(A);
+    const ex = no.tipo === 'licao' ? exerciciosDaLicao(A, no.grupo, no.licao) : exerciciosDoDesafio(A);
     const bonus = estado === 'feito' ? 5 : no.tipo === 'desafio' ? 20 : 10;
-    jogarLicao(ex, { titulo: `Aula ${num} · ${no.nome}`, aoTerminar: () => concluirNo(num, idx), bonus });
+    jogarLicao(ex, { ensino: no.ensino, titulo: `${nomeDaAula(num)} · ${no.nome}`, aoTerminar: () => concluirNo(num, idx), bonus });
   };
 }
 
@@ -202,7 +215,7 @@ function abrirBau(num, idx) {
   concluirNo(num, idx); ganhar(30);
   tela(`<main class="lic-fim bau-tela">
     <div class="bau-palco" id="palco"><div class="raios"></div>${premio('bau', 'b-fechado')}${premio('bau-aberto', 'b-aberto')}</div>
-    <h1 class="depois">Aula ${num} <span>fechada!</span></h1>
+    <h1 class="depois">${nomeDaAula(num)} <span>${/^z/.test(num) ? 'fechado!' : 'fechada!'}</span></h1>
     <p class="fala depois">+<b id="xpbau">0</b> PONTOS PRA CONTA!</p>
     <button class="btn3d verde depois" id="cont">SEGUIR</button>
   </main>`);
@@ -227,7 +240,7 @@ async function telaCards() {
     ${INDICE.blocos.map(b => `<div class="bloco-nome">${esc(b.nome)}</div><div class="baralhos">${b.aulas.map(a => {
       const cs = AULAS[a.aula].cards, d = cs.filter(c => dominado(c.id)).length, p = cs.filter(c => pendente(c.id)).length;
       return `<button class="baralho" data-baralho="${a.aula}">
-        <span class="num">${a.aula}</span>
+        <span class="num">${numCurto(a.aula)}</span>
         <span class="txt"><b>${esc(a.titulo)}</b><small>${d}/${cs.length} dominados${p ? ` · <em>${p} p/ revisar</em>` : ''}</small>
         <span class="barra"><i style="width:${Math.round(100 * d / (cs.length || 1))}%"></i></span></span>
       </button>`;
@@ -237,7 +250,7 @@ async function telaCards() {
   raiz.querySelectorAll('[data-baralho]').forEach(b => b.onclick = () => {
     const A = AULAS[b.dataset.baralho];
     const peso = c => pendente(c.id) ? 0 : !P.itens[c.id] ? 1 : 2 + (P.itens[c.id].c || 0);
-    jogarFlash(embaralhar(A.cards).sort((x, y) => peso(x) - peso(y)), 'Aula ' + A.aula);
+    jogarFlash(embaralhar(A.cards).sort((x, y) => peso(x) - peso(y)), nomeDaAula(A.aula));
   });
 }
 
@@ -308,13 +321,30 @@ function abrirExplicacao(erros, aoFechar) {
 
 // ---------- a lição ----------
 // vidas: Infinity = sem vidas (Caderno de erros)
-function jogarLicao(exercicios, { titulo, aoTerminar, bonus = 10, vidas: vidasIniciais = VIDAS, aoResponder }) {
+// ensino = [{ titulo, texto, figura }]: telas de explicação antes da primeira pergunta (dá para rever durante a lição)
+function telaEnsino(paginas, aoFim, aoSair) {
+  let i = 0;
+  (function desenhar() {
+    const p = paginas[i], ultima = i === paginas.length - 1;
+    tela(`<div class="lic ensino">
+      <div class="lic-top"><button class="fechar" id="fechar" aria-label="Sair da explicação">${ic('fechar')}</button>
+        <div class="ens-pontos" aria-label="Explicação ${i + 1} de ${paginas.length}">${paginas.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div></div>
+      <div class="lic-corpo"><div class="lic-tipo">${ic('livro')} APRENDA PRIMEIRO</div>
+        <h2 class="ens-tit">${p.titulo}</h2>${figuraDe(p)}<div class="ens-txt">${p.texto}</div></div>
+      <footer class="lic-rod"><div class="rod-dentro"><div class="rod-bts">
+        ${i ? '<button class="btn3d branco" id="antes">VOLTAR</button>' : ''}<button class="btn3d ${ultima ? 'verde' : ''}" id="cont">${ultima ? 'ENTENDI, BORA!' : 'SEGUIR'}</button></div></div></footer></div>`);
+    document.getElementById('fechar').onclick = aoSair;
+    if (i) document.getElementById('antes').onclick = () => { i--; desenhar(); };
+    const c = document.getElementById('cont'); c.onclick = () => ultima ? aoFim() : (i++, desenhar()); c.focus({ preventScroll: true });
+  })();
+}
+function jogarLicao(exercicios, { titulo, aoTerminar, bonus = 10, vidas: vidasIniciais = VIDAS, aoResponder, ensino }) {
   const sair = voltar;   // volta para a tela de onde a lição foi aberta
   marcar('jogo');
   const fila = [...exercicios], total = exercicios.length, jaErrou = new Set(), erros = [];
   let feitos = 0, acertosDePrimeira = 0, vidas = vidasIniciais, seguidas = 0, xp = 0;
   const mostraVidas = () => vidas === Infinity ? '∞' : vidas;
-  const t0 = Date.now();
+  let t0 = Date.now();
 
   function mostrar() {
     if (!fila.length) return fim();
@@ -340,7 +370,7 @@ function jogarLicao(exercicios, { titulo, aoTerminar, bonus = 10, vidas: vidasIn
         <div class="lic-prog"><i style="width:${100 * feitos / total}%"></i>${seguidas >= 3 ? `<em>${premio('fogo')} ${seguidas} SEGUIDAS</em>` : ''}</div>
         <span class="vidas ${vidas <= 1 ? 'pouca' : ''}">${premio('coracao')}<b>${mostraVidas()}</b></span>
       </div>
-      <div class="lic-corpo">${repetida}${corpo}</div>
+      <div class="lic-corpo">${repetida}${corpo}${ensino ? `<button class="ens-rever" id="rever-ens">${ic('livro')} Rever a explicação</button>` : ''}</div>
       <footer class="lic-rod" id="rod">
         <div class="rod-dentro">
           <div class="rod-msg" id="msg"></div>
@@ -351,6 +381,7 @@ function jogarLicao(exercicios, { titulo, aoTerminar, bonus = 10, vidas: vidasIn
       </footer>
     </div>`);
     document.getElementById('fechar').onclick = () => { if (confirm('Sair agora? O progresso desta lição se perde.')) sair(); };
+    if (ensino) document.getElementById('rever-ens').onclick = () => telaEnsino(ensino, mostrar, mostrar);
     const tq = performance.now();
     let escolha = null, respondido = false;
 
@@ -390,6 +421,7 @@ function jogarLicao(exercicios, { titulo, aoTerminar, bonus = 10, vidas: vidasIn
 
     function resultado(ok) {
       if (respondido) return; respondido = true;
+      document.getElementById('rever-ens')?.remove();   // já respondeu: a explicação do erro fica em COMO RESOLVER
       const primeira = !jaErrou.has(it.id);
       if (primeira) {
         registrar(it, e.tipo === 'card' ? 'card' : e.tipo, ok, performance.now() - tq);
@@ -455,7 +487,7 @@ function jogarLicao(exercicios, { titulo, aoTerminar, bonus = 10, vidas: vidasIn
       </div>
     </main>`);
     if (erros.length) document.getElementById('rever').onclick = () => abrirExplicacao(erros);
-    document.getElementById('denovo').onclick = () => jogarLicao(exercicios, { titulo, aoTerminar, bonus, vidas: vidasIniciais, aoResponder });
+    document.getElementById('denovo').onclick = () => jogarLicao(exercicios, { titulo, aoTerminar, bonus, vidas: vidasIniciais, aoResponder, ensino });
     document.getElementById('volta').onclick = sair;
   }
 
@@ -486,7 +518,7 @@ function jogarLicao(exercicios, { titulo, aoTerminar, bonus = 10, vidas: vidasIn
     document.getElementById('cont').onclick = sair;
   }
 
-  mostrar();
+  if (ensino?.length) telaEnsino(ensino, () => { t0 = Date.now(); mostrar(); }, sair); else mostrar();
 }
 
 // voltar do navegador com o "Entenda o erro" aberto: some com ele

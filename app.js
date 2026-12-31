@@ -40,6 +40,9 @@ async function aula(num) {
   return AULAS[num];
 }
 const aulaDoItem = id => id.split('-')[0];
+// 'z20' é o tema 20 da Matemática do zero; os outros são aulas
+const nomeDaAula = num => /^z\d+$/.test(num) ? `Tema ${+num.slice(1)}` : `Aula ${num}`;
+const numCurto = num => /^z\d+$/.test(num) ? 'T' + (+num.slice(1)) : num;
 // Figura de uma questão/card: campo "figura" no JSON. Pode ser um desenho SVG escrito no próprio
 // JSON (fica protegido no banco junto com o resto) ou o caminho de uma imagem. Opcional: "legenda".
 function figuraDe(x) {
@@ -87,6 +90,10 @@ async function iniciar() {
 async function depoisDeEntrar() {
   try {
     ACESSO = await Backend.acesso();
+    // outra pessoa pode ter usado este aparelho: as aulas dela saem da memória
+    for (const k in AULAS) delete AULAS[k];
+    for (const k in ENEM_DADOS) delete ENEM_DADOS[k];
+    MODOS = await Backend.modos();
     if (ACESSO !== 'bloqueado') INDICE = await Backend.carregarIndice();
   } catch { tela(`<div class="login"><h1>Sem <span>conexão</span></h1><p>Não consegui falar com o servidor. Confira a internet e tente de novo.</p><button class="principal" onclick="location.reload()">Tentar de novo</button></div>`); return; }
   if (ACESSO === 'bloqueado') return telaBloqueado();
@@ -248,7 +255,7 @@ async function telaInicio() {
       <small>${listaAulas().reduce((s, a) => s + questoesDa(AULAS[a.aula]).length, 0)} questões de todas as aulas · ${resumoQ(listaAulas().flatMap(a => questoesDa(AULAS[a.aula])))}</small></span></button>
     ${INDICE.blocos.map(b => `<div class="bloco"><h3>${esc(b.nome)}</h3>${b.aulas.map(a => {
       const cs = AULAS[a.aula].cards, d = cs.filter(c => dominado(c.id)).length;
-      return `<button class="aula" data-aula="${a.aula}"><span class="num">${a.aula}</span>
+      return `<button class="aula" data-aula="${a.aula}"><span class="num">${numCurto(a.aula)}</span>
         <span class="txt"><b>${esc(a.titulo)}</b><small>${d} de ${cs.length} cards dominados</small>
         <div class="barra"><i style="width:${Math.round(100 * d / cs.length)}%"></i></div></span></button>`;
     }).join('')}</div>`).join('')}
@@ -265,7 +272,7 @@ async function telaAula(num) {
   const novos = A.cards.filter(c => !P.itens[c.id]).length;
   const rq = P.recordes['quiz-' + num] || 0, rv = P.recordes['vf-' + num] || 0;
   tela(`${cabecalho(true)}<main>
-    <span class="chip">Aula ${A.aula}</span>
+    <span class="chip">${nomeDaAula(A.aula)}</span>
     <h1>${esc(A.titulo)}</h1>
     <div class="modos">
       <button class="modo" id="m-flash"><span class="ic">${ic('cards')}</span><span><b>Flashcards</b>
@@ -283,7 +290,7 @@ async function telaAula(num) {
     // primeiro os pendentes e os novos, depois o resto
     const peso = c => pendente(c.id) ? 0 : !P.itens[c.id] ? 1 : 2 + (P.itens[c.id].c || 0);
     const deck = embaralhar(A.cards).sort((a, b) => peso(a) - peso(b));
-    jogarFlash(deck, 'Aula ' + A.aula, num);
+    jogarFlash(deck, nomeDaAula(A.aula), num);
   };
   document.getElementById('m-quiz').onclick = () => jogarQuiz(A);
   document.getElementById('m-vf').onclick = () => jogarVF(A);
@@ -475,9 +482,9 @@ function telaFiltroQuestoes(aulas) {
   const todas = aulas.flatMap(n => questoesDa(AULAS[n]));
   const topicos = [...new Set(todas.map(q => q.topico))];
   tela(`${cabecalho(true)}<main>
-    <span class="chip">${uma ? 'Aula ' + aulas[0] : 'Todas as aulas'}</span>
+    <span class="chip">${uma ? nomeDaAula(aulas[0]) : 'Todas as aulas'}</span>
     <h1>Banco de <span>questões</span></h1>
-    ${uma ? '' : `<label for="fa">Aula</label><select id="fa" class="sel"><option value="">Todas</option>${aulas.map(n => `<option value="${n}">${n} · ${esc(AULAS[n].titulo)}</option>`).join('')}</select>`}
+    ${uma ? '' : `<label for="fa">Aula</label><select id="fa" class="sel"><option value="">Todas</option>${aulas.map(n => `<option value="${n}">${numCurto(n)} · ${esc(AULAS[n].titulo)}</option>`).join('')}</select>`}
     <label for="ft">Assunto</label><select id="ft" class="sel"></select>
     <label for="fs">Quais questões</label>
     <select id="fs" class="sel">
@@ -513,7 +520,7 @@ function jogarQuestoes(lista, voltar) {
     const antes = P.q[q.id];
     tela(`${cabecalho(true)}<main>
       <div class="topo"><div class="prog"><i style="width:${100 * i / lista.length}%"></i></div><span class="cont">${i + 1}/${lista.length}</span></div>
-      <span class="chip">Aula ${aulaDoItem(q.id)} · ${esc(q.topico)}${antes ? (antes.ok ? ' · você já acertou' : ' · você errou da última vez') : ''}</span>
+      <span class="chip">${nomeDaAula(aulaDoItem(q.id))} · ${esc(q.topico)}${antes ? (antes.ok ? ' · você já acertou' : ' · você errou da última vez') : ''}</span>
       <div class="enun">${q.enunciado}</div>${figuraDe(q)}
       <div class="alts">${ordem.map((o, n) => `<button class="alt" data-k="${o.k}"><span class="l">${'ABCDE'[n]}</span><span>${o.t}</span></button>`).join('')}</div>
       <div id="depois"></div>

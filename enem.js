@@ -25,6 +25,7 @@ function porcento(x) { return Math.round(100 * x); }
 function ilhaAberta(mapa, est, id) { return ACESSO === 'professor' || M_.aberta(mapa, est, id); }
 
 async function telaPlanoEnem() {
+  if (!temModo('enem')) return telaModo();
   history.replaceState({ t: 'enem' }, '');
   let mapa;
   try { mapa = await carregarEnem('emapa'); } catch { return toast(FALHA_ENEM); }
@@ -44,7 +45,7 @@ async function telaPlanoEnem() {
       ${cr === 'verde' ? '<i class="bandeira"></i>' : ''}${ab ? '' : `<i class="cad">${ic('cadeado')}</i>`}</button>`;
   }).join('');
   const embreve = mapa.casas.filter(c => !c.lancada).length;
-  tela(`${topoTrilha()}<main class="enem">
+  tela(`${topoTrilha()}${seletorModo('enem')}<main class="enem">
     <div class="enem-meta"><b>Você domina ${M_.dominioGeral(mapa, est)}%</b> do que mais cai<div class="bar"><i style="width:${M_.dominioGeral(mapa, est)}%"></i></div></div>
     ${semNivel ? `<div class="enem-chamada"><img src="mascote/desafiando.webp" alt=""><div><p>Faça o nivelamento para eu montar seu plano!</p><button class="btn3d" id="nivel">FAZER NIVELAMENTO</button></div></div>`
       : `<div class="enem-acoes"><button class="btn3d verde" id="rev">${ic('repetir')} REVISÃO DO ENEM</button><button class="btn3d branco" id="nivel">REFAZER NIVELAMENTO</button></div>`}
@@ -52,8 +53,8 @@ async function telaPlanoEnem() {
     <h2 class="enem-tit">Seu <span>arquipélago</span></h2><p class="enem-sub">Ilha grande = cai muito. Conquiste as vermelhas primeiro!</p>
     <div class="arquipelago" style="height:${y + 20}px"><svg class="rota" aria-hidden="true"></svg>${ilhas}</div>
     ${embreve ? `<p class="enem-breve">+ ${embreve} ilhas em breve</p>` : ''}
-  </main>${barraInferior('enem')}`);
-  ligarBarra();
+  </main>${barraInferior('modo')}`);
+  ligarBarra(); ligarSeletorModo();
   desenharRota();
   document.getElementById('nivel').onclick = telaNivelamento;
   document.getElementById('banco').onclick = () => telaBancoEnem(mapa);

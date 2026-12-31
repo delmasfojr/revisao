@@ -77,7 +77,7 @@ async function telaCaderno() {
     <div class="cards-dom">${ic('certo')} <b>${limpos}</b> pergunta${limpos === 1 ? '' : 's'} já saíram do caderno</div>
     ${listaAulas().filter(a => porAula[a.aula]).map(a => {
       const xs = porAula[a.aula].sort((p, q) => q.r.e - p.r.e || q.r.d - p.r.d);
-      return `<div class="bloco-nome">Aula ${a.aula} · ${esc(a.titulo)}</div>
+      return `<div class="bloco-nome">${nomeDaAula(a.aula)} · ${esc(a.titulo)}</div>
       <button class="baralho cad-aula" data-refazer="${a.aula}">
         <span class="num">${xs.length}</span>
         <span class="txt"><b>Refazer os erros desta aula</b><small>${xs.length} pergunta${xs.length > 1 ? 's' : ''}</small></span>

@@ -1,0 +1,27 @@
+/* Fração em pé: <span class="fra"><span>1</span><span>/</span><span>2</span></span> (a barra do meio vira o traço; copiado ou lido em voz alta sai "1/2") */
+.fra{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 .18em;font-weight:800;line-height:1.12;text-align:center}
+.fra>span{display:block;padding:0 .18em;color:inherit}
+.fra>span:nth-child(2){align-self:stretch;height:0;padding:0;overflow:hidden;border-top:.11em solid currentColor;font-size:1em;margin:.08em 0}
+/* explicação antes da lição */
+.ens-pontos{flex:1;display:flex;gap:6px}
+.ens-pontos i{flex:1;height:10px;border-radius:99px;background:#E5E5E5}
+.ens-pontos i.on{background:var(--lar)}
+.ens-tit{font-size:28px;line-height:1.15;margin:4px 0 16px}
+.ens-txt{font-size:18px;line-height:1.65}
+.ens-txt p{margin:0 0 10px}
+.ens-txt .conta{background:#FFF1E2;border-radius:14px;padding:10px 14px;text-align:center;font-size:21px;font-weight:700}
+.ens-txt b{color:#A84300}
+.ens-txt .fra{font-size:1.05em}
+.ens-rever{display:flex;align-items:center;gap:8px;margin:22px auto 0;padding:10px 14px;background:none;color:#1767A8;font-weight:700;font-size:15px}
+.lic-perg .fra,.balao .fra{font-size:1.08em}
+h2.lic-perg .fra,h2.ens-tit .fra{color:inherit}
+/* Raiz: <span class="raiz">³<span class="rz">√</span><span class="rd">8</span></span>. O sinal é desenhado (máscara) para crescer junto com o que está dentro, até fração. */
+.raiz{display:inline-flex;align-items:stretch;white-space:nowrap;line-height:1.2;margin:0 .08em}
+.raiz:has(.fra){vertical-align:middle}
+.raiz .rz{width:.62em;overflow:hidden;position:relative;-webkit-text-fill-color:transparent}
+.raiz .rd{border-top:.09em solid currentColor;padding:.06em .12em 0 .08em}
+.raiz .rz::before{content:"";position:absolute;inset:0;background:currentColor;-webkit-mask:var(--m) 0 0/100% 100% no-repeat;mask:var(--m) 0 0/100% 100% no-repeat;--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 62 120' preserveAspectRatio='none'%3E%3Cpath d='M3 72 L16 64 L32 108 L58 4.5 H62' fill='none' stroke='%23000' stroke-width='9' vector-effect='non-scaling-stroke' style='stroke-width:1.9px'/%3E%3C/svg%3E")}
+h2 .raiz,h2 .raiz span{color:inherit}
+.ens-txt sup,.lic-corpo sup,.explica sup{font-size:.68em;line-height:0;vertical-align:.5em;font-weight:800}
+/* A letra x das equações, em itálico, para não confundir com o sinal de vezes */
+.inc{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-size:1.08em;color:inherit}

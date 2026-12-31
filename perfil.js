@@ -11,7 +11,7 @@ function telaPerfil() {
     <main class="progresso pf">
       <section class="pf-quem">
         <button class="pf-foto" id="pf-foto" aria-label="Trocar a figura do perfil"><img src="mascote/${avatarAtual()}.webp" alt=""></button>
-        <div><b>${esc(nomeDoAluno())}</b><small>${esc(USER?.email || '')}</small><em>${ACESSO === 'professor' ? 'Professor' : 'Aluno'}</em></div>
+        <div><b>${esc(nomeDoAluno())}</b><small>${esc(USER?.email || '')}</small><em>${ACESSO === 'professor' ? 'Professor' : MODOS.map(m => MM.NOMES[m]).join(' · ')}</em></div>
       </section>
       <div class="pf-avatares" id="pf-avatares" hidden>${AVATARES.map(a => `<button data-avatar="${a}" class="${a === avatarAtual() ? 'on' : ''}" aria-label="Figura ${a}"><img src="mascote/${a}.webp" alt=""></button>`).join('')}</div>
       <form class="pf-nome" id="pf-form" hidden>

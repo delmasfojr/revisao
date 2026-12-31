@@ -91,11 +91,27 @@ const Backend = (() => {
   }
 
   // 'professor' | 'aluno' | 'bloqueado'
+  // Modo teste no PC: ?modos=enem,concurso simula um aluno com esses modos (?modos= vazio = bloqueado). Sem isso, professor.
+  const MODOS = ['base', 'enem', 'concurso'];
+  const simulados = () => {
+    const q = new URLSearchParams(location.search).get('modos');
+    if (q === null) return null;
+    const l = MODOS.filter(m => q.split(',').includes(m));
+    return l.length && !l.includes('base') ? ['base', ...l] : l;
+  };
   async function acesso() {
-    if (!online) return 'professor';
+    if (!online) return !simulados() ? 'professor' : simulados().length ? 'aluno' : 'bloqueado';
     const { data, error } = await sb.rpc('meu_acesso');
     if (error) throw error;
     return data;
+  }
+
+  // Modos ativos de quem está logado: 'base', 'enem', 'concurso'. Quem barra o conteúdo é o banco; isto só monta as telas.
+  async function modos() {
+    if (!online) return simulados() || MODOS;
+    const { data, error } = await sb.rpc('meus_modos');
+    if (error) throw error;
+    return data || [];
   }
 
   // ---------- conteúdo das aulas ----------
@@ -104,14 +120,20 @@ const Backend = (() => {
   // No modo teste (e no PC do professor), vem dos arquivos de dados/.
   // O Plano ENEM (bloco 'Plano ENEM') fica fora da trilha normal; só o painel pede junto (comEnem).
   async function carregarIndice({ comEnem = false } = {}) {
-    if (!online) return (await fetch('dados/indice.json')).json();
-    const { data, error } = await sb.from('conteudo').select('aula, ordem, bloco, titulo').order('ordem');
+    if (!online) {
+      const i = await (await fetch('dados/indice.json')).json(), meus = await modos();
+      // conteúdo novo ainda em teste: só aparece no PC; nem o painel nem publicar_aulas.py enviam
+      const rasc = await fetch('dados/rascunho.json').then(r => r.ok ? r.json() : null).catch(() => null);
+      if (rasc && !comEnem) i.blocos = [...rasc.blocos, ...i.blocos];
+      return { ...i, blocos: i.blocos.filter(b => meus.includes(b.modo)) };
+    }
+    const { data, error } = await sb.from('conteudo').select('aula, ordem, bloco, modo, titulo').order('ordem');
     if (error) throw error;
     const blocos = [];
     for (const r of data) {
       if (r.bloco === PLANO_ENEM && !comEnem) continue;
       let b = blocos.find(x => x.nome === r.bloco);
-      if (!b) blocos.push(b = { nome: r.bloco, aulas: [] });
+      if (!b) blocos.push(b = { nome: r.bloco, modo: r.modo, aulas: [] });
       b.aulas.push({ aula: r.aula, titulo: r.titulo });
     }
     return { blocos };
@@ -130,8 +152,9 @@ const Backend = (() => {
     const indice = await (await fetch('dados/indice.json', { cache: 'reload' })).json();
     const linhas = []; let ordem = 0;
     for (const b of indice.blocos) for (const a of b.aulas) {
+      if (!MODOS.includes(b.modo)) throw new Error(`o bloco "${b.nome}" está sem modo no indice.json`);
       const dados = await (await fetch('dados/' + a.arquivo, { cache: 'reload' })).json();
-      linhas.push({ aula: a.aula, ordem: ++ordem, bloco: b.nome, titulo: a.titulo, dados, atualizado_em: new Date().toISOString() });
+      linhas.push({ aula: a.aula, ordem: ++ordem, bloco: b.nome, modo: b.modo, titulo: a.titulo, dados, atualizado_em: new Date().toISOString() });
       aviso && aviso(`Lendo aula ${a.aula}…`);
     }
     const { error } = await sb.from('conteudo').upsert(linhas, { onConflict: 'aula' });
@@ -225,31 +248,42 @@ const Backend = (() => {
     const r = data[0] || {};
     return { alunos: +r.alunos || 0, respostas: +r.respostas || 0, acertos: +r.acertos || 0 };
   }
-  async function listarLiberados() {
-    if (!online) return ler('rev_liberados', []);
-    const { data, error } = await sb.from('liberados').select('email, nome, criado_em, expira_em').order('criado_em', { ascending: false });
-    if (error) throw error;
-    return data;
-  }
-  // expira: data em ISO ou null (sem prazo). Quem já estava na lista fica com o prazo novo (renovação).
-  async function liberar(emails, expira = null) {
-    emails = [...new Set(emails.map(e => e.trim().toLowerCase()).filter(e => /^\S+@\S+\.\S+$/.test(e)))];
-    if (!emails.length) return 0;
-    if (!online) {
-      const l = ler('rev_liberados', []);
-      for (const e of emails) {
-        const x = l.find(x => x.email === e);
-        if (x) x.expira_em = expira; else l.unshift({ email: e, criado_em: new Date().toISOString(), expira_em: expira });
-      }
-      gravar('rev_liberados', l); return emails.length;
+  // Um acesso por linha: { email, modo, criado_em, expira_em }. De 1000 em 1000 (limite do Supabase por pedido).
+  async function listarAcessos() {
+    if (!online) return ler('rev_acessos', []);
+    const tudo = [];
+    for (let de = 0; ; de += 1000) {
+      const { data, error } = await sb.from('acessos').select('email, modo, criado_em, expira_em')
+        .order('criado_em', { ascending: false }).order('email').order('modo').range(de, de + 999);
+      if (error) throw error;
+      tudo.push(...data);
+      if (data.length < 1000) return tudo;
     }
-    const { error } = await sb.from('liberados').upsert(emails.map(email => ({ email, expira_em: expira })), { onConflict: 'email' });
+  }
+  // expira: data em ISO ou null (sem prazo). Quem já tinha o modo fica com o prazo novo (renovação); os outros modos não mudam.
+  async function liberar(emails, modos, expira = null) {
+    emails = [...new Set(emails.map(e => e.trim().toLowerCase()).filter(e => /^\S+@\S+\.\S+$/.test(e)))];
+    if (!modos.length) throw new Error('Marque pelo menos um modo.');
+    if (!emails.length) return 0;
+    const linhas = emails.flatMap(email => modos.map(modo => ({ email, modo, expira_em: expira })));
+    if (!online) {
+      const l = ler('rev_acessos', []);
+      for (const n of linhas) {
+        const x = l.find(x => x.email === n.email && x.modo === n.modo);
+        if (x) x.expira_em = expira; else l.unshift({ ...n, criado_em: new Date().toISOString() });
+      }
+      gravar('rev_acessos', l); return emails.length;
+    }
+    const { error } = await sb.from('acessos').upsert(linhas, { onConflict: 'email,modo' });
     if (error) throw error;
     return emails.length;
   }
-  async function bloquear(email) {
-    if (!online) { gravar('rev_liberados', ler('rev_liberados', []).filter(x => x.email !== email)); return; }
-    const { error } = await sb.from('liberados').delete().eq('email', email);
+  // sem modo: tira todos os acessos da pessoa
+  async function tirarAcesso(email, modo = null) {
+    if (!online) { gravar('rev_acessos', ler('rev_acessos', []).filter(x => x.email !== email || (modo && x.modo !== modo))); return; }
+    let q = sb.from('acessos').delete().eq('email', email);
+    if (modo) q = q.eq('modo', modo);
+    const { error } = await q;
     if (error) throw error;
   }
 
@@ -260,7 +294,7 @@ const Backend = (() => {
     return m;
   }
 
-  return { online, iniciar, usuario, entrarComSenha, criarSenha, pedirCodigo, confirmarCodigo, sair, acesso, registrar, enviarFila,
+  return { online, banco: () => sb, iniciar, usuario, entrarComSenha, criarSenha, pedirCodigo, confirmarCodigo, sair, acesso, modos, registrar, enviarFila,
     carregarIndice, carregarAula, enviarConteudo,
-    carregarProgresso, salvarProgresso, painelItens, painelGeral, listarLiberados, liberar, bloquear, ler, gravar };
+    carregarProgresso, salvarProgresso, painelItens, painelGeral, listarAcessos, liberar, tirarAcesso, ler, gravar };
 })();

@@ -81,7 +81,7 @@ function pontoFraco() {   // mesmo critério do "Precisa melhorar" (progresso.js
   const taxa = s => s.length ? [...s].filter(c => c === '1').length / s.length : 0;
   const t = Object.entries(P.est?.top || {}).map(([k, s]) => { const [aulaN, topico] = k.split('|');
     return { aula: aulaN, topico, n: s.length, acc: taxa(s.slice(-10)), agora: taxa(s.slice(-5)) }; })
-    .filter(t => /^\d+$/.test(t.aula) && AULAS[t.aula] && t.n >= 4 && t.acc < .7 && !(t.n >= 8 && t.agora >= .8))
+    .filter(t => /^z?\d+$/.test(t.aula) && AULAS[t.aula] && t.n >= 4 && t.acc < .7 && !(t.n >= 8 && t.agora >= .8))
     .sort((a, b) => a.acc - b.acc)[0];
   return t ? { aula: t.aula, topico: t.topico } : null;
 }
@@ -94,7 +94,7 @@ async function contextoDoDia() {
     cards: listaAulas().flatMap(a => AULAS[a.aula]?.cards || []).filter(c => pendente(c.id)).length,
     erros: contarCaderno(),
     temLicao: listaAulas().some(a => AULAS[a.aula] && feitosNa(a.aula) < nosDa(AULAS[a.aula]).length),
-    usaEnem: !!(P.enem && (P.enem.nivel || Object.keys(P.enem.n || {}).length)),
+    usaEnem: temModo('enem') && !!(P.enem && (P.enem.nivel || Object.keys(P.enem.n || {}).length)),
     fraco: pontoFraco(),
     seg: MD.segundosPorResposta(P.est)
   };
@@ -105,6 +105,7 @@ async function planoDeHoje(forcar = false) {
   const d = hoje(), pl = (P.planos ||= {});
   pl[d] ||= { extras: [], blocos: [], pend: MD.pendenciasDeOntem(pl, d), gerado: 0 };
   const p = pl[d];
+  if (!temModo('enem')) MD.tirarTipo(p, 'enem');
   if (!p.gerado || forcar) {
     const ctx = await contextoDoDia();
     const pendAbertas = p.pend.filter(x => !p.blocos.some(b => b.pend && b.feito && b.tipo === x.tipo));
@@ -204,9 +205,9 @@ async function irParaBloco(p, b) {
   fazerProximaEtapa();
 }
 
-// trilha: a próxima etapa aberta
-function proximaEtapa() {
-  for (const a of listaAulas()) {
+// trilha: a próxima etapa aberta, no caminho em que o aluno está (curso ou Matemática do zero)
+function proximaEtapa(aulas = listaAulas()) {
+  for (const a of ModosMotor.ordemDeEstudo(aulas, P.trilha, P.ultAula)) {
     const nos = nosDa(AULAS[a.aula]), idx = feitosNa(a.aula);
     if (idx < nos.length) return { a, idx, no: nos[idx], total: nos.length };
   }
@@ -217,8 +218,8 @@ function fazerProximaEtapa() {
   if (!e) return toast('Você já concluiu a trilha toda!');
   const { a, idx, no } = e, A = AULAS[a.aula];
   if (no.tipo === 'bau') return abrirBau(a.aula, idx);
-  jogarLicao(no.tipo === 'licao' ? exerciciosDaLicao(A, no.grupo) : exerciciosDoDesafio(A),
-    { titulo: `Aula ${a.aula} · ${no.nome}`, aoTerminar: () => concluirNo(a.aula, idx), bonus: no.tipo === 'desafio' ? 20 : 10 });
+  jogarLicao(no.tipo === 'licao' ? exerciciosDaLicao(A, no.grupo, no.licao) : exerciciosDoDesafio(A),
+    { ensino: no.ensino, titulo: `${nomeDaAula(a.aula)} · ${no.nome}`, aoTerminar: () => concluirNo(a.aula, idx), bonus: no.tipo === 'desafio' ? 20 : 10 });
 }
 
 // ---------- Hoje sem agenda: o que fazer agora, sem formulário ----------
@@ -229,7 +230,7 @@ async function telaHojeSimples() {
   tela(`${topoTrilha()}<main class="md">
     <h1 style="margin-top:16px">${P.nome ? `Oi, <span>${esc(P.nome)}</span>!` : 'Bora <span>estudar?</span>'}</h1>
     ${e ? `<button class="revdia-cards" id="hj-segue"><img src="mascote/estudando.webp" alt=""><span><b>${Object.keys(P.trilha || {}).length ? 'Continuar' : 'Começar'}</b>
-      <small>Aula ${esc(e.a.aula)} · ${esc(e.a.titulo)}<br>Etapa ${e.idx + 1} de ${e.total}</small></span></button>` : ''}
+      <small>${nomeDaAula(e.a.aula)} · ${esc(e.a.titulo)}<br>Etapa ${e.idx + 1} de ${e.total}</small></span></button>` : ''}
     ${dev || err ? `<h2 class="pg-h">Para <span>revisar</span></h2><div class="pf-lista">
       ${dev ? itemLista('hj-rev', 'cards', 'Revisão do dia', `${dev} card${dev > 1 ? 's' : ''} esperando por você`) : ''}
       ${err ? itemLista('hj-err', 'caderno', 'Caderno de erros', `${err} pergunta${err > 1 ? 's' : ''} para refazer`) : ''}</div>` : ''}

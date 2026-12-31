@@ -5,5 +5,8 @@
 window.CONFIG = {
   supabaseUrl: 'https://nkokuwqvmlnbllgwisvh.supabase.co',
   supabaseKey: 'sb_publishable_ACmFXHkQWS2SXA9_BMiuMw_VD9I_jIH',
-  linkCompra: ''   // página de venda do acesso (aparece para quem entrar sem ter comprado)
+  linkCompra: '',   // página de venda do acesso (aparece para quem entrar sem ter comprado)
+  // página de venda de cada modo (https://...). Vazio = o app mostra "Em breve", sem botão.
+  linkEnem: '',
+  linkConcurso: ''   // só preencher quando o treino por banca estiver pronto
 };
